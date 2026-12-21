@@ -1,4 +1,4 @@
-# Vinyra simgesini uretir: koyu zemin uzerinde, isiltili bir plak ve sicak tonlu etiketi.
+﻿# Vinyra simgesini uretir: koyu zemin uzerinde, isiltili bir plak ve sicak tonlu etiketi.
 # Her boyut 1024 px'de cizilip yumusakca kucultulur (kenarlar temiz kalsin diye).
 # Cikti: vinyra.ico (16-256 px), simge-64.rgba (pencere simgesi, ham RGBA), simge-onizleme.png
 # Kullanim:  powershell -ExecutionPolicy Bypass -File kaynaklar\simge-olustur.ps1

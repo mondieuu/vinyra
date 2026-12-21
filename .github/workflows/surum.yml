@@ -12,19 +12,29 @@ on:
 permissions:
   contents: write
 
+# İki kişi aynı anda sürüm çıkarırsa işler sırayla çalışır, birbirini ezmez.
+concurrency:
+  group: surum-yayinla
+  cancel-in-progress: false
+
 jobs:
   kurulum:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Sürümü denetle
         shell: pwsh
         run: |
           $surum = (Select-String Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
           $etiket = "${{ github.ref_name }}"
-          if ("${{ github.ref_type }}" -eq "tag" -and $etiket -ne "v$surum") {
-            throw "Etiket ($etiket) Cargo.toml sürümüyle (v$surum) aynı değil."
+          if ("${{ github.ref_type }}" -eq "tag") {
+            if ($etiket -ne "v$surum") { throw "Etiket ($etiket) Cargo.toml sürümüyle (v$surum) aynı değil." }
+            # Sürümler yalnızca main'deki commit'lerden çıkar
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE) { throw "Etiketlenen commit main dalında değil." }
           }
           "SURUM=$surum" >> $env:GITHUB_ENV
 

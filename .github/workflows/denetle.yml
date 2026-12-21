@@ -1,0 +1,27 @@
+# Her push ve pull request'te programın derlendiğini ve testlerin geçtiğini denetler.
+# Böylece main'e giren her değişiklik, sürüm yayınlanmadan önce sınanmış olur.
+name: Denetle
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: denetle-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle-ve-sina:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Derle
+        run: cargo build --release --locked
+
+      - name: Testler
+        run: cargo test --release --locked

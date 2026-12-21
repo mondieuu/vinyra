@@ -140,9 +140,11 @@ powershell -ExecutionPolicy Bypass -File kurulum\olustur.ps1    # → cikti\Viny
 powershell -ExecutionPolicy Bypass -File kurulum\surum-yayinla.ps1 1.3.0
 ```
 
-Sürümü artırır, testleri çalıştırır, commit ve `v1.3.0` etiketini pushlar. GitHub Actions
+Son hâli çeker, sürümü artırır, testleri çalıştırır, commit ve `v1.3.0` etiketini pushlar. GitHub Actions
 (`.github/workflows/surum.yml`) programı derler, yt-dlp ve FFmpeg'i ekleyip kurulum dosyasını üretir ve
 **Releases** sayfasına `Vinyra-Kurulum.exe` olarak yükler. Kurulu uygulamalar bir sonraki açılışta güncellenir.
+
+Projeye katkıda bulunacaksanız (hazırlık, değişiklik akışı, sürüm kuralları): [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Simge: `kaynaklar\simge-olustur.ps1`. Kaynak: `src/indirici.rs` (indirme), `src/arayuz.rs` + `src/arayuz.html`
 (arayüz), `src/uygulama.rs` (uygulama penceresi), `src/guncelleme.rs` (otomatik güncelleme), `src/main.rs` (komut satırı), `kurulum/vinyra.iss` (kurulum).

@@ -1,6 +1,7 @@
-# Vinyra kurulum dosyasini uretir: programi derler, gerekli araclari toplar,
+﻿# Vinyra kurulum dosyasini uretir: programi derler, gerekli araclari toplar,
 # Inno Setup ile "cikti\Vinyra-Kurulum-x.y.z.exe" dosyasini olusturur.
-# Gerekenler: Rust (GNU), Inno Setup 6, winget ile kurulu yt-dlp ve Gyan.FFmpeg.
+# Gerekenler: Rust, Inno Setup 6, yt-dlp ve FFmpeg (winget ile ya da PATH'te).
+# Not: Resmi kurulum dosyasini GitHub Actions uretir; bu betik yalnizca yerel deneme icindir.
 # Kullanim:  powershell -ExecutionPolicy Bypass -File kurulum\olustur.ps1
 $ErrorActionPreference = "Stop"
 $proje = Split-Path $PSScriptRoot -Parent
@@ -22,21 +23,28 @@ Copy-Item "$hedef\release\vinyra.exe" $dagitim
 Copy-Item "kaynaklar\vinyra.ico" $dagitim
 
 # WebView2Loader.dll: wry'nin kullandigi webview2-com-sys paketinden
-$kayit = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src" -Directory
+$kargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+$kayit = Get-ChildItem "$kargo\registry\src" -Directory
 $yukleyici = $kayit | ForEach-Object { Get-ChildItem $_.FullName -Directory -Filter "webview2-com-sys-*" } |
     Sort-Object Name -Descending | Select-Object -First 1
 Copy-Item (Join-Path $yukleyici.FullName "x64\WebView2Loader.dll") $dagitim
 
 $paketler = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages"
-$ytdlp = Get-ChildItem $paketler -Directory -Filter "yt-dlp.yt-dlp*" | Select-Object -First 1
-if (-not $ytdlp) { throw "yt-dlp bulunamadi: winget install yt-dlp.yt-dlp" }
-Copy-Item (Join-Path $ytdlp.FullName "yt-dlp.exe") $dagitim
+# Araclar once winget paket klasorunde, yoksa PATH'te aranir
+$ytdlp = Get-ChildItem $paketler -Directory -Filter "yt-dlp.yt-dlp*" -ErrorAction SilentlyContinue | Select-Object -First 1
+$ytdlpExe = if ($ytdlp) { Join-Path $ytdlp.FullName "yt-dlp.exe" } else { (Get-Command yt-dlp.exe -ErrorAction SilentlyContinue).Source }
+if (-not $ytdlpExe) { throw "yt-dlp bulunamadi: winget install yt-dlp.yt-dlp" }
+Copy-Item $ytdlpExe $dagitim
 
-$ff = Get-ChildItem $paketler -Directory -Filter "Gyan.FFmpeg*" | Select-Object -First 1
-if (-not $ff) { throw "FFmpeg bulunamadi: winget install Gyan.FFmpeg" }
-$ffbin = Get-ChildItem $ff.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName "bin\ffmpeg.exe") } | Select-Object -First 1
-Copy-Item (Join-Path $ffbin.FullName "bin\ffmpeg.exe"), (Join-Path $ffbin.FullName "bin\ffprobe.exe") $dagitim
-Copy-Item (Join-Path $ffbin.FullName "LICENSE") "$dagitim\lisanslar\FFmpeg-LICENSE.txt"
+$ff = Get-ChildItem $paketler -Directory -Filter "Gyan.FFmpeg*" -ErrorAction SilentlyContinue | Select-Object -First 1
+$ffbin = if ($ff) {
+    $k = Get-ChildItem $ff.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName "bin\ffmpeg.exe") } | Select-Object -First 1
+    Join-Path $k.FullName "bin"
+} else { Split-Path -Parent (Get-Command ffmpeg.exe -ErrorAction SilentlyContinue).Source }
+if (-not $ffbin -or -not (Test-Path "$ffbin\ffprobe.exe")) { throw "FFmpeg bulunamadi: winget install Gyan.FFmpeg" }
+Copy-Item "$ffbin\ffmpeg.exe", "$ffbin\ffprobe.exe" $dagitim
+$fflisans = Join-Path (Split-Path -Parent $ffbin) "LICENSE"
+if (Test-Path $fflisans) { Copy-Item $fflisans "$dagitim\lisanslar\FFmpeg-LICENSE.txt" }
 @"
 Vinyra su ucretsiz araclari kullanir:
 
