@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Vinyra</title>
+<link rel="icon" href="/simge.png">
+<style>
+  /* Sistem renkleri (acik / koyu) */
+  :root {
+    --zemin: #f2f2f7; --yuzey: #ffffff; --yuzey2: #f2f2f7; --dolgu: rgba(120,120,128,.12);
+    --yazi: #000000; --yazi2: rgba(60,60,67,.6); --yazi3: rgba(60,60,67,.3);
+    --ayrac: rgba(60,60,67,.18);
+    --mavi: #007aff; --mavi-zemin: rgba(0,122,255,.12);
+    --yesil: #248a3d; --yesil-zemin: rgba(52,199,89,.15);
+    --kirmizi: #d70015; --kirmizi-zemin: rgba(255,59,48,.12);
+    --turuncu: #c93400; --turuncu-zemin: rgba(255,149,0,.15);
+    --anahtar-kapali: rgba(120,120,128,.16);
+    --golge: 0 1px 2px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.04);
+    --r-buyuk: 14px; --r: 10px;
+    --gecis: .2s cubic-bezier(.25,.1,.25,1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --zemin: #000000; --yuzey: #1c1c1e; --yuzey2: #2c2c2e; --dolgu: rgba(118,118,128,.24);
+      --yazi: #ffffff; --yazi2: rgba(235,235,245,.6); --yazi3: rgba(235,235,245,.3);
+      --ayrac: rgba(84,84,88,.6);
+      --mavi: #0a84ff; --mavi-zemin: rgba(10,132,255,.2);
+      --yesil: #30d158; --yesil-zemin: rgba(48,209,88,.18);
+      --kirmizi: #ff453a; --kirmizi-zemin: rgba(255,69,58,.18);
+      --turuncu: #ff9f0a; --turuncu-zemin: rgba(255,159,10,.18);
+      --anahtar-kapali: rgba(120,120,128,.32);
+      --golge: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--zemin); color: var(--yazi);
+    font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; letter-spacing: -.01em;
+  }
+  .kap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
+
+  /* Baslik */
+  header { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
+  .simge { width: 52px; height: 52px; flex: none; display: block;
+    filter: drop-shadow(0 2px 6px rgba(20,16,40,.28)); }
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+  .alt-baslik { color: var(--yazi2); font-size: 15px; margin-top: 2px; }
+
+  /* Bolumler */
+  .izgara { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  @media (max-width: 860px) { .izgara { grid-template-columns: 1fr; } }
+  .bolum-baslik { font-size: 20px; font-weight: 600; letter-spacing: -.015em; margin: 0 0 10px 4px; }
+  .grup { background: var(--yuzey); border-radius: var(--r-buyuk); box-shadow: var(--golge); overflow: hidden; }
+  .grup + .grup, .grup-not + .grup { margin-top: 22px; }
+  .grup-not { font-size: 13px; color: var(--yazi2); margin: 7px 16px 0; }
+  .grup-not code { font-size: 12px; }
+
+  /* Liste girisi */
+  .birak { display: flex; align-items: center; gap: 14px; padding: 16px; cursor: pointer;
+    border-bottom: 1px solid var(--ayrac); transition: background var(--gecis); outline: none; }
+  .birak:hover { background: var(--dolgu); }
+  .birak.uzerinde { background: var(--mavi-zemin); }
+  .birak:focus-visible { box-shadow: inset 0 0 0 3px var(--mavi); }
+  .birak-simge { width: 40px; height: 40px; border-radius: 10px; background: var(--mavi-zemin); flex: none;
+    display: grid; place-items: center; }
+  .birak-simge svg { width: 20px; height: 20px; stroke: var(--mavi); fill: none; stroke-width: 1.8;
+    stroke-linecap: round; stroke-linejoin: round; }
+  .birak-baslik { font-weight: 600; }
+  .birak-alt { font-size: 13px; color: var(--yazi2); }
+  .dosya-adi { font-size: 13px; color: var(--mavi); }
+  .dosya-adi:empty { display: none; }
+  textarea { display: block; width: 100%; height: 210px; resize: vertical; padding: 14px 16px; border: 0;
+    background: transparent; color: var(--yazi); outline: none;
+    font: 14px/1.6 ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; }
+  textarea::placeholder { color: var(--yazi3); }
+  textarea:focus-visible { box-shadow: inset 0 0 0 3px var(--mavi-zemin); }
+  code { background: var(--dolgu); padding: 1px 5px; border-radius: 5px;
+    font: 12.5px ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; }
+  a { color: var(--mavi); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Ayar satirlari (gruplu liste) */
+  .satir { display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 6px 16px; position: relative; }
+  .satir + .satir::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: 1px solid var(--ayrac); }
+  .satir > label, .satir > .etiket { flex: 1; min-width: 0; cursor: default; }
+  .satir .ac { font-size: 12.5px; color: var(--yazi2); line-height: 1.35; margin-top: 1px; }
+  select { appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; color: var(--yazi2);
+    font: inherit; text-align: right; text-align-last: right; padding: 6px 20px 6px 6px; border-radius: 7px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1.5 5 5 1.5 8.5 5M1.5 9 5 12.5 8.5 9' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 4px center; max-width: 62%; }
+  select:hover { background-color: var(--dolgu); }
+  select:focus-visible { outline: 3px solid var(--mavi-zemin); }
+  select option, select optgroup { color: initial; text-align: left; }
+
+  /* Anahtar (toggle) */
+  input[type=checkbox].anahtar { appearance: none; -webkit-appearance: none; flex: none; margin: 0; cursor: pointer;
+    width: 51px; height: 31px; border-radius: 99px; background: var(--anahtar-kapali); position: relative;
+    transition: background var(--gecis); }
+  input[type=checkbox].anahtar::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+    border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16);
+    transition: transform var(--gecis); }
+  input[type=checkbox].anahtar:checked { background: #34c759; }
+  input[type=checkbox].anahtar:checked::after { transform: translateX(20px); }
+  input[type=checkbox].anahtar:focus-visible { outline: 3px solid var(--mavi-zemin); outline-offset: 2px; }
+
+  /* Klasor */
+  .klasor-satir { flex-wrap: wrap; padding-top: 10px; padding-bottom: 12px; }
+  .klasor-satir > label { flex-basis: 100%; }
+  input[type=text] { flex: 1; min-width: 0; padding: 8px 11px; border-radius: 9px; border: 0; background: var(--dolgu);
+    color: var(--yazi); font: 13.5px/1.4 inherit; font-family: inherit; outline: none; }
+  input[type=text]:focus-visible { box-shadow: 0 0 0 3px var(--mavi-zemin); }
+
+  /* Ayrintili ayarlar */
+  details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+    min-height: 46px; padding: 6px 16px; color: var(--mavi); user-select: none; outline: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary:focus-visible { box-shadow: inset 0 0 0 3px var(--mavi-zemin); }
+  details > summary .ok { margin-left: auto; width: 9px; height: 9px; border-right: 2px solid var(--yazi3);
+    border-bottom: 2px solid var(--yazi3); transform: rotate(-45deg); transition: transform var(--gecis); }
+  details[open] > summary .ok { transform: rotate(45deg); }
+  details[open] > summary { border-bottom: 1px solid var(--ayrac); }
+
+  /* Dugmeler */
+  button { font: inherit; border: 0; border-radius: var(--r); padding: 7px 13px; cursor: pointer; white-space: nowrap;
+    background: var(--dolgu); color: var(--mavi); font-weight: 500; transition: filter var(--gecis), opacity var(--gecis), transform .1s; }
+  button:hover:not(:disabled) { filter: brightness(.96); }
+  button:active:not(:disabled) { transform: scale(.98); }
+  button:focus-visible { outline: 3px solid var(--mavi-zemin); outline-offset: 2px; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ana { display: block; width: 100%; padding: 14px 18px; font-size: 17px; font-weight: 600; letter-spacing: -.01em;
+    background: var(--mavi); color: #fff; border-radius: 12px; }
+  button.ana:hover:not(:disabled) { filter: brightness(1.08); }
+  button.yikici { color: var(--kirmizi); }
+  .eylemler { margin-top: 22px; display: flex; flex-direction: column; gap: 10px; }
+  .eylemler button.yikici { width: 100%; padding: 12px; font-size: 15px; }
+
+  .uyari { display: none; margin-top: 14px; padding: 12px 14px; border-radius: var(--r); font-size: 14px;
+    background: var(--kirmizi-zemin); color: var(--kirmizi); }
+
+  /* Sonuclar */
+  .sonuclar { margin-top: 40px; }
+  .sonuc-ust { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin: 0 4px 10px; }
+  .sonuc-ust .bolum-baslik { margin: 0; }
+  .sonuc-ust .dugmeler { margin-left: auto; display: flex; gap: 8px; }
+  .ozet { display: flex; gap: 6px 18px; flex-wrap: wrap; font-size: 13.5px; color: var(--yazi2); margin: 0 4px 12px; }
+  .ozet .sayi { font-weight: 600; color: var(--yazi); font-variant-numeric: tabular-nums; }
+  .ozet .yesil .sayi, .ozet .yesil { color: var(--yesil); }
+  .ozet .turuncu .sayi, .ozet .turuncu { color: var(--turuncu); }
+  .ozet .kirmizi .sayi, .ozet .kirmizi { color: var(--kirmizi); }
+  .notlar { font-size: 13px; color: var(--turuncu); background: var(--turuncu-zemin); border-radius: var(--r);
+    padding: 10px 14px; margin: 0 0 12px; }
+  .genel-cubuk { height: 4px; border-radius: 99px; background: var(--dolgu); overflow: hidden; margin: 0 4px 14px; }
+  .genel-cubuk > div { height: 100%; width: 0; background: var(--mavi); border-radius: 99px; transition: width .4s ease; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-weight: 400; font-size: 12px; color: var(--yazi2); padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--ayrac); }
+  td { padding: 11px 12px; vertical-align: top; border-bottom: 1px solid var(--ayrac); }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr { transition: background var(--gecis); }
+  tbody tr:hover { background: color-mix(in srgb, var(--dolgu) 50%, transparent); }
+  td.no { color: var(--yazi3); width: 40px; font-variant-numeric: tabular-nums; padding-left: 16px; }
+  td.dur { width: 168px; }
+  td.dog { width: 250px; }
+  th:first-child { padding-left: 16px; }
+  .ad { font-weight: 500; word-break: break-word; }
+  .kucuk { font-size: 12.5px; color: var(--yazi2); word-break: break-word; margin-top: 2px; }
+  .kucuk.hata { color: var(--kirmizi); }
+  .bos { text-align: center; color: var(--yazi2); padding: 44px 16px !important; }
+  .bos b { display: block; color: var(--yazi); font-weight: 600; font-size: 15px; margin-bottom: 2px; }
+  @media (max-width: 700px) {
+    td.no, th:first-child, td.dog, th:last-child { display: none; }
+    td.dur { width: 120px; }
+  }
+
+  /* Rozetler */
+  .rozet { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; line-height: 1;
+    padding: 4px 8px; border-radius: 6px; background: var(--dolgu); color: var(--yazi2); vertical-align: 1px; }
+  .rozet.fmt { font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+  .rozet.tamam { background: var(--yesil-zemin); color: var(--yesil); }
+  .rozet.hata { background: var(--kirmizi-zemin); color: var(--kirmizi); }
+  .rozet.atlandi, .rozet.iptal { background: var(--turuncu-zemin); color: var(--turuncu); }
+  .rozet.calisiyor { background: var(--mavi-zemin); color: var(--mavi); }
+  .rozet.calisiyor::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none;
+    border: 1.6px solid currentColor; border-right-color: transparent; animation: don .8s linear infinite; }
+  .rozet.kaynak { background: transparent; border: 1px solid var(--ayrac); margin-right: 6px; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  .cubuk { height: 3px; border-radius: 99px; background: var(--dolgu); margin-top: 8px; overflow: hidden; }
+  .cubuk > div { height: 100%; background: var(--mavi); transition: width .3s ease; }
+
+  /* Alt bilgi */
+  footer { margin-top: 36px; display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center;
+    font-size: 12.5px; color: var(--yazi2); padding: 0 4px; }
+  footer .durumlar { margin-left: auto; display: flex; gap: 14px; }
+  .cip { display: inline-flex; align-items: center; gap: 6px; }
+  .cip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--yazi3); }
+  .cip.ok::before { background: #34c759; }
+  .cip.yok { color: var(--kirmizi); }
+  .cip.yok::before { background: var(--kirmizi); }
+  footer .durumlar { align-items: center; }
+  button.kucuk-dugme { padding: 5px 10px; font-size: 12.5px; }
+  .kapandi { min-height: 70vh; display: grid; place-items: center; text-align: center; }
+  .kapandi h1 { margin: 18px 0 6px; }
+  .kapandi .simge { margin: 0 auto; }
+  .surum { font-size: 13px; font-weight: 500; color: var(--yazi2); letter-spacing: 0; vertical-align: middle; }
+  .guncelleme { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; padding: 12px 16px;
+    border-radius: var(--r-buyuk); background: var(--mavi-zemin); color: var(--yazi); font-size: 15px; }
+  .guncelleme.hata { background: var(--turuncu-zemin); }
+  .donen { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--mavi); border-right-color: transparent;
+    animation: don 0.9s linear infinite; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .donen { animation-duration: 3s; } }
+  .kurulum { margin-top: 22px; padding: 16px; border-radius: var(--r-buyuk); background: var(--yuzey);
+    box-shadow: var(--golge); border-left: 4px solid var(--turuncu); }
+  .kurulum-baslik { font-weight: 600; margin-bottom: 4px; }
+  .kurulum-metin { font-size: 13.5px; color: var(--yazi2); }
+  .kurulum-metin ul { margin: 6px 0; padding-left: 20px; color: var(--yazi); }
+  .kurulum-durum { margin: 10px 0 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .kurulum-durum.calisiyor::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none;
+    border: 2px solid var(--mavi); border-right-color: transparent; animation: don .8s linear infinite; }
+  .kurulum-durum.hata { color: var(--kirmizi); }
+  .kurulum button { margin-top: 12px; background: var(--mavi); color: #fff; }
+  .gizli-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="kap">
+  <header>
+    <img class="simge" src="/simge.png" alt="">
+    <div>
+      <h1>Vinyra <span class="surum" id="surum"></span></h1>
+      <div class="alt-baslik">Şarkı listenizi müzik dosyalarına dönüştürür.</div>
+    </div>
+  </header>
+
+  <div class="guncelleme" id="guncelleme" role="status" aria-live="polite" hidden>
+    <span class="donen" id="guncellemeDonen" aria-hidden="true"></span>
+    <span id="guncellemeMetin"></span>
+  </div>
+
+  <div class="izgara">
+    <section aria-labelledby="listeBolum">
+      <h2 class="bolum-baslik" id="listeBolum">Liste</h2>
+      <div class="grup">
+        <div class="birak" id="birak" tabindex="0" role="button" aria-label="TXT dosyası seç">
+          <div class="birak-simge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 18v-6M9 15l3-3 3 3"/></svg>
+          </div>
+          <div>
+            <div class="birak-baslik">TXT dosyası seçin ya da buraya bırakın</div>
+            <div class="birak-alt">Veya listeyi aşağıya yazın, her satıra bir şarkı.</div>
+            <div class="dosya-adi" id="dosyaAdi"></div>
+          </div>
+        </div>
+        <input type="file" id="dosya" accept=".txt,text/plain" hidden>
+        <label for="metin" class="gizli-etiket">Şarkı listesi</label>
+        <textarea id="metin" spellcheck="false" placeholder="tarkan kuzu kuzu mp3&#10;sezen aksu gidiyorum mp3&#10;https://open.spotify.com/playlist/… mp3"></textarea>
+      </div>
+      <p class="grup-not">
+        Her satıra sanatçı, şarkı ve uzantı yazın: <code>tarkan kuzu kuzu mp3</code>.
+        YouTube ya da Spotify playlist, albüm linki de olur. <code>#</code> ile başlayan satırlar atlanır.
+        <a href="#" id="ornek">Örnek listeyi indir</a>
+      </p>
+    </section>
+
+    <section aria-labelledby="ayarBolum">
+      <h2 class="bolum-baslik" id="ayarBolum">Ayarlar</h2>
+      <div class="grup">
+        <div class="satir">
+          <label for="format">Format<div class="ac">Satırda uzantı yoksa</div></label>
+          <select id="format">
+            <optgroup label="Ses">
+              <option value="mp3">MP3</option><option value="m4a">M4A</option>
+              <option value="opus">OPUS</option><option value="flac">FLAC</option><option value="wav">WAV</option>
+            </optgroup>
+            <optgroup label="Video">
+              <option value="mp4">MP4</option><option value="mkv">MKV</option><option value="webm">WEBM</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="satir">
+          <label for="sansursuz">Sansürsüz sürüm<div class="ac">Varsa açık sözlü (E) albüm sürümü iner</div></label>
+          <input type="checkbox" class="anahtar" role="switch" id="sansursuz" checked>
+        </div>
+        <div class="satir klasor-satir">
+          <label for="klasor">Kayıt klasörü</label>
+          <input type="text" id="klasor" spellcheck="false">
+          <button id="klasorSifirla" title="Müzik klasörüne dön">Müzik</button>
+          <button id="klasorAc" title="Klasörü Gezgin'de aç">Aç</button>
+        </div>
+      </div>
+
+      <div class="grup">
+        <details>
+          <summary>Diğer ayarlar<span class="ok" aria-hidden="true"></span></summary>
+          <div class="satir">
+            <label for="isim">Dosya adı</label>
+            <select id="isim">
+              <option value="liste">Listedeki gibi</option>
+              <option value="youtube">YouTube başlığı</option>
+            </select>
+          </div>
+          <div class="satir">
+            <label for="sesKalite">Ses kalitesi</label>
+            <select id="sesKalite">
+              <option value="0">En iyi</option><option value="320K">320 kbps</option>
+              <option value="256K">256 kbps</option><option value="192K">192 kbps</option>
+              <option value="128K">128 kbps</option>
+            </select>
+          </div>
+          <div class="satir">
+            <label for="videoKalite">Video kalitesi</label>
+            <select id="videoKalite">
+              <option value="2160">En fazla 4K</option><option value="1440">En fazla 1440p</option>
+              <option value="1080" selected>En fazla 1080p</option><option value="720">En fazla 720p</option>
+              <option value="480">En fazla 480p</option><option value="360">En fazla 360p</option>
+            </select>
+          </div>
+          <div class="satir">
+            <label for="paralel">Aynı anda indirme</label>
+            <select id="paralel">
+              <option>1</option><option selected>2</option><option>3</option><option>4</option>
+              <option>6</option><option>8</option>
+            </select>
+          </div>
+          <div class="satir">
+            <label for="otomatikTekrar">Hatalıları yeniden dene<div class="ac">Sonunda bir kez daha indirir</div></label>
+            <input type="checkbox" class="anahtar" role="switch" id="otomatikTekrar" checked>
+          </div>
+          <div class="satir">
+            <label for="otomatik">Dosya seçilince başlat</label>
+            <input type="checkbox" class="anahtar" role="switch" id="otomatik" checked>
+          </div>
+        </details>
+      </div>
+
+      <div class="kurulum" id="kurulum" hidden role="region" aria-labelledby="kurulumBaslik">
+        <div class="kurulum-baslik" id="kurulumBaslik">Gerekli araçlar eksik</div>
+        <div class="kurulum-metin" id="kurulumMetin"></div>
+        <div class="kurulum-durum" id="kurulumDurum" aria-live="polite" hidden></div>
+        <button id="kur">Gerekli araçları kur</button>
+      </div>
+
+      <div class="eylemler">
+        <button class="ana" id="baslat" disabled>İndir</button>
+        <button class="yikici" id="durdur" hidden>Durdur</button>
+      </div>
+      <div class="uyari" id="uyari" role="alert"></div>
+    </section>
+  </div>
+
+  <section class="sonuclar" aria-labelledby="listeBaslik">
+    <div class="sonuc-ust">
+      <h2 class="bolum-baslik" id="listeBaslik" aria-live="polite">Şarkılar</h2>
+      <div class="dugmeler">
+        <button id="tekrar" hidden>Hatalıları yeniden dene</button>
+        <button id="klasorAc2">Klasörü aç</button>
+      </div>
+    </div>
+    <div class="ozet" id="ozet" hidden aria-live="polite">
+      <span><span class="sayi" id="sTamam">0</span> / <span id="sToplam">0</span> tamamlandı</span>
+      <span id="sAtlandiK" class="turuncu" hidden><span class="sayi" id="sAtlandi">0</span> zaten vardı</span>
+      <span id="sDogruK" class="yesil" hidden><span class="sayi" id="sDogru">0</span> doğrulandı</span>
+      <span id="sUyariK" class="turuncu" hidden><span class="sayi" id="sUyari">0</span> eksik etiket</span>
+      <span id="sHataK" class="kirmizi" hidden><span class="sayi" id="sHata">0</span> hatalı</span>
+    </div>
+    <div class="notlar" id="uyarilar" hidden></div>
+    <div class="genel-cubuk" id="genelCubuk" hidden><div></div></div>
+    <div class="grup">
+      <table>
+        <thead><tr><th>#</th><th>Şarkı</th><th>Format</th><th>Durum</th><th>Doğrulama</th></tr></thead>
+        <tbody id="tablo"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <span>Her şey bu bilgisayarda çalışır. Liste yalnızca YouTube ve Spotify'da arama yapmak için kullanılır.</span>
+    <span class="durumlar">
+      <span class="cip" id="cipYtdlp">yt-dlp …</span>
+      <span class="cip" id="cipFfmpeg">ffmpeg …</span>
+      <button class="yikici kucuk-dugme" id="kapat" title="Programı kapatır. Sayfayı kapatırsanız da birkaç dakika içinde kendiliğinden kapanır.">Vinyra'yı kapat</button>
+    </span>
+  </footer>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const AYAR_ALANLARI = ["format", "isim", "sesKalite", "videoKalite", "paralel", "klasor", "otomatik", "otomatikTekrar", "sansursuz"];
+// v2: varsayilan klasor Muzik oldu; eski kayitli klasor ayarlari dikkate alinmaz
+const AYAR_ANAHTARI = "vinyra.v2";
+let varsayilanKlasor = "";
+const DURUM_ADI = {
+  hazir: "Hazır", bekliyor: "Sırada", araniyor: "Aranıyor", indiriliyor: "İndiriliyor",
+  isleniyor: "Dönüştürülüyor", dogrulaniyor: "Doğrulanıyor", tamam: "Tamam", atlandi: "Zaten var",
+  hata: "Hata", iptal: "Durduruldu", aciliyor: "Liste açılıyor",
+};
+const CALISAN = new Set(["araniyor", "indiriliyor", "isleniyor", "dogrulaniyor", "aciliyor"]);
+const ASAMA_BASLIK = { playlist: "Listeler açılıyor…", indirme: "İndiriliyor…", tekrar: "Hatalılar yeniden deneniyor…", dogrulama: "Doğrulanıyor…" };
+const BOS_TABLO = '<tr><td colspan="5" class="bos"><b>Liste boş</b>Bir TXT dosyası seçin ya da yukarıya şarkı yazın.</td></tr>';
+
+let mod = "onizleme";          // "onizleme" | "is"
+let onizlemeSayisi = 0;
+let onizlemePlaylist = 0;
+function baslatMetni() {
+  const sarki = onizlemeSayisi - onizlemePlaylist;
+  const parcalar = [];
+  if (sarki) parcalar.push(sarki + " şarkı");
+  if (onizlemePlaylist) parcalar.push(onizlemePlaylist + " liste linki");
+  return parcalar.length ? `İndir · ${parcalar.join(" + ")}` : "İndir";
+}
+let anketZamanlayici = null;
+let sonDurum = null;
+let kapandi = false;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function api(yol, govde) {
+  const secenek = govde === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(govde),
+  };
+  const r = await fetch(yol, secenek);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.hata || "Sunucu hatası (" + r.status + ")");
+  return j;
+}
+
+function uyar(mesaj) {
+  const u = $("#uyari");
+  u.textContent = mesaj || "";
+  u.style.display = mesaj ? "block" : "none";
+}
+
+function ayarlar() {
+  return {
+    format: $("#format").value,
+    isim: $("#isim").value,
+    ses_kalite: $("#sesKalite").value,
+    video_kalite: parseInt($("#videoKalite").value, 10),
+    paralel: parseInt($("#paralel").value, 10),
+    klasor: $("#klasor").value.trim(),
+    otomatik_tekrar: $("#otomatikTekrar").checked,
+    sansursuz: $("#sansursuz").checked,
+  };
+}
+
+function ayarlariKaydet() {
+  const a = {};
+  for (const id of AYAR_ALANLARI) {
+    const el = $("#" + id);
+    a[id] = el.type === "checkbox" ? el.checked : el.value;
+  }
+  a.metin = $("#metin").value;
+  localStorage.setItem(AYAR_ANAHTARI, JSON.stringify(a));
+}
+
+function ayarlariYukle() {
+  try {
+    const a = JSON.parse(localStorage.getItem(AYAR_ANAHTARI) || "{}");
+    for (const id of AYAR_ALANLARI) {
+      if (a[id] === undefined) continue;
+      const el = $("#" + id);
+      if (el.type === "checkbox") el.checked = a[id]; else el.value = a[id];
+    }
+    if (a.metin) $("#metin").value = a.metin;
+  } catch (_) {}
+}
+
+// ---------- Liste onizleme ----------
+let onizleZamanlayici = null;
+function onizlemeIste() {
+  clearTimeout(onizleZamanlayici);
+  onizleZamanlayici = setTimeout(onizle, 200);
+}
+
+async function onizle() {
+  if (mod === "is" && sonDurum && sonDurum.calisiyor) return;
+  const a = ayarlar();
+  try {
+    const liste = await api("/api/onizle", { metin: $("#metin").value, format: a.format, isim: a.isim });
+    onizlemeSayisi = liste.length;
+    onizlemePlaylist = liste.filter((g) => g.playlist).length;
+    if (mod === "is") { mod = "onizleme"; api("/api/temizle", {}).catch(() => {}); }
+    tabloyuCiz(liste.map((g) => ({ ...g, durum: "hazir", yuzde: 0, mesaj: "" })));
+    ozetiCiz(null);
+    $("#listeBaslik").textContent = liste.length ? `Şarkılar (${liste.length})` : "Şarkılar";
+    dugmeleriGuncelle();
+  } catch (e) { uyar(e.message); }
+}
+
+function hedefAd(o) {
+  if (!o.dosya_adi) return "YouTube başlığı." + o.format;
+  return o.dosya_adi + "." + o.format;
+}
+
+function tabloyuCiz(ogeler) {
+  const tb = $("#tablo");
+  if (!ogeler.length) { tb.innerHTML = BOS_TABLO; return; }
+  tb.innerHTML = ogeler.map((o, i) => {
+    const calisiyor = CALISAN.has(o.durum);
+    let rozetSinif = calisiyor ? "calisiyor" : o.durum;
+    let durumMetni = DURUM_ADI[o.durum] || o.durum;
+    if (o.durum === "indiriliyor") durumMetni += " %" + Math.round(o.yuzde);
+    const cubuk = (o.durum === "indiriliyor" || o.durum === "isleniyor")
+      ? `<div class="cubuk"><div style="width:${o.yuzde}%"></div></div>` : "";
+    let alt;
+    if (o.durum === "hata") alt = `<div class="kucuk hata">${esc(o.mesaj)}</div>`;
+    else if (o.mesaj) alt = `<div class="kucuk">${esc(o.mesaj)}</div>`;
+    else if (o.playlist) alt = `<div class="kucuk">${spotifyMi(o.arama) ? "Şarkılar YouTube'da adıyla aranıp indirilecek" : "İçindeki tüm şarkılar indirilecek"}</div>`;
+    else alt = `<div class="kucuk">${esc(hedefAd(o))}</div>`;
+    const ad = o.baslik || o.arama;
+    const tur = o.tur > 1 ? ` <span class="rozet">${o.tur}. deneme</span>` : "";
+    const kaynak = o.playlist ? `<span class="rozet kaynak">${spotifyMi(o.arama) ? "Spotify" : "Playlist"}</span>` : "";
+    return `<tr>
+      <td class="no">${i + 1}</td>
+      <td><div class="ad">${kaynak}${esc(ad)}</div>${alt}</td>
+      <td><span class="rozet fmt">${esc(o.format)}</span></td>
+      <td class="dur"><span class="rozet ${rozetSinif}">${esc(durumMetni)}</span>${tur}${cubuk}</td>
+      <td class="dog">${dogrulamaHucresi(o.dogrulama)}</td>
+    </tr>`;
+  }).join("");
+}
+
+function dogrulamaHucresi(d) {
+  if (!d) return '<span class="kucuk">—</span>';
+  const etiket = { tamam: "Doğrulandı", uyari: "Eksik etiket", hata: "Bozuk" }[d.durum] || d.durum;
+  const sinif = { tamam: "tamam", uyari: "atlandi", hata: "hata" }[d.durum] || "";
+  const bilgi = [];
+  if (d.sanatci) bilgi.push(esc(d.sanatci));
+  if (d.sure) bilgi.push(Math.floor(d.sure / 60) + ":" + String(Math.round(d.sure % 60)).padStart(2, "0"));
+  bilgi.push(d.kapak ? "kapak var" : "kapak yok");
+  const sorun = d.sorunlar && d.sorunlar.length
+    ? `<div class="kucuk ${d.durum === "hata" ? "hata" : ""}">${esc(d.sorunlar.join(", "))}</div>` : "";
+  return `<span class="rozet ${sinif}">${etiket}</span><div class="kucuk">${bilgi.join(" · ")}</div>${sorun}`;
+}
+
+function spotifyMi(s) { return /open\.spotify\.com\/|^spotify:/.test(s || ""); }
+
+function ozetiCiz(d) {
+  const u = (d && d.uyarilar) || [];
+  $("#uyarilar").hidden = !u.length;
+  $("#uyarilar").textContent = u.join(" ");
+  if (!d || !d.ogeler.length) {
+    $("#ozet").hidden = true; $("#genelCubuk").hidden = true; $("#tekrar").hidden = true; return;
+  }
+  const say = (k) => d.ogeler.filter((o) => o.durum === k).length;
+  const tamam = say("tamam"), atlandi = say("atlandi"), hata = say("hata"), toplam = d.ogeler.length;
+  const biten = tamam + atlandi + hata + say("iptal");
+  $("#ozet").hidden = false; $("#genelCubuk").hidden = !d.calisiyor;
+  $("#sTamam").textContent = tamam + atlandi;
+  $("#sToplam").textContent = toplam;
+  $("#sAtlandi").textContent = atlandi; $("#sAtlandiK").hidden = !atlandi;
+  $("#sHata").textContent = hata; $("#sHataK").hidden = !hata;
+  const dogru = d.ogeler.filter((o) => o.dogrulama && o.dogrulama.durum === "tamam").length;
+  const eksik = d.ogeler.filter((o) => o.dogrulama && o.dogrulama.durum === "uyari").length;
+  $("#sDogru").textContent = dogru; $("#sDogruK").hidden = !dogru;
+  $("#sUyari").textContent = eksik; $("#sUyariK").hidden = !eksik;
+  $("#tekrar").hidden = d.calisiyor || !hata;
+  $("#genelCubuk > div").style.width = (toplam ? (biten / toplam) * 100 : 0) + "%";
+}
+
+function sonucBasligi(d) {
+  if (d.calisiyor) return ASAMA_BASLIK[d.asama] || "İndiriliyor…";
+  const hata = d.ogeler.filter((o) => o.durum === "hata").length;
+  if (d.ogeler.some((o) => o.durum === "iptal")) return "Durduruldu";
+  return hata ? `Bitti, ${hata} şarkı inmedi` : "Hepsi hazır";
+}
+
+function dugmeleriGuncelle() {
+  const calisiyor = !!(sonDurum && sonDurum.calisiyor);
+  const b = $("#baslat");
+  b.disabled = calisiyor || onizlemeSayisi === 0;
+  b.textContent = calisiyor ? "İndiriliyor…" : baslatMetni();
+  $("#durdur").hidden = !calisiyor;
+  $("#durdur").disabled = !!(sonDurum && sonDurum.durdur_istendi);
+  if (!calisiyor) $("#durdur").textContent = "Durdur";
+}
+
+// ---------- Indirme ----------
+async function baslat() {
+  uyar("");
+  ayarlariKaydet();
+  try {
+    await api("/api/baslat", { metin: $("#metin").value, ...ayarlar() });
+    mod = "is";
+    sonDurum = { calisiyor: true, ogeler: [] };
+    dugmeleriGuncelle();
+    anketle();
+  } catch (e) { uyar(e.message); }
+}
+
+async function anketle() {
+  clearTimeout(anketZamanlayici);
+  try {
+    const d = await api("/api/durum");
+    sonDurum = d;
+    if (d.ogeler.length && (d.calisiyor || mod === "is")) {
+      mod = "is";
+      tabloyuCiz(d.ogeler);
+      ozetiCiz(d);
+      $("#listeBaslik").textContent = sonucBasligi(d);
+    }
+    dugmeleriGuncelle();
+    if (d.calisiyor) anketZamanlayici = setTimeout(anketle, 700);
+  } catch (e) {
+    if (kapandi) return;
+    uyar("Vinyra kapalı. Yeniden açmak için Vinyra'ya çift tıklayın.");
+    anketZamanlayici = setTimeout(anketle, 3000);
+  }
+}
+
+// ---------- Dosya yukleme ----------
+function dosyaOku(dosya) {
+  const oku = (kodlama) => new Promise((ok, red) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => red(r.error);
+    r.readAsText(dosya, kodlama);
+  });
+  // Eski Not Defteri dosyalari Windows-1254 (Turkce) olabilir
+  return oku("utf-8").then((t) => (t.includes("�") ? oku("windows-1254") : t));
+}
+
+async function dosyaYuklendi(dosya) {
+  if (!dosya) return;
+  if (sonDurum && sonDurum.calisiyor) { uyar("Önce devam eden indirmenin bitmesini bekleyin."); return; }
+  uyar("");
+  const metin = await dosyaOku(dosya);
+  $("#metin").value = metin;
+  $("#dosyaAdi").textContent = dosya.name;
+  ayarlariKaydet();
+  await onizle();
+  if ($("#otomatik").checked && onizlemeSayisi > 0) baslat();
+}
+
+function klasoruAc() {
+  const klasor = (sonDurum && !$("#klasor").value.trim() ? sonDurum.klasor : $("#klasor").value.trim());
+  api("/api/klasor-ac", { klasor }).catch((e) => uyar(e.message));
+}
+
+// ---------- Baglantilar ----------
+const birak = $("#birak");
+birak.addEventListener("click", () => $("#dosya").click());
+birak.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#dosya").click(); } });
+$("#dosya").addEventListener("change", (e) => { dosyaYuklendi(e.target.files[0]); e.target.value = ""; });
+["dragenter", "dragover"].forEach((t) => birak.addEventListener(t, (e) => { e.preventDefault(); birak.classList.add("uzerinde"); }));
+["dragleave", "drop"].forEach((t) => birak.addEventListener(t, (e) => { e.preventDefault(); birak.classList.remove("uzerinde"); }));
+birak.addEventListener("drop", (e) => { e.stopPropagation(); dosyaYuklendi(e.dataTransfer.files[0]); });
+// Dosya sayfanin baska yerine birakilirsa tarayici acmasin
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => { e.preventDefault(); dosyaYuklendi(e.dataTransfer.files[0]); });
+
+$("#metin").addEventListener("input", () => { ayarlariKaydet(); onizlemeIste(); });
+for (const id of ["format", "isim"]) $("#" + id).addEventListener("change", () => { ayarlariKaydet(); onizlemeIste(); });
+for (const id of ["sesKalite", "videoKalite", "paralel", "klasor", "otomatik", "otomatikTekrar", "sansursuz"]) $("#" + id).addEventListener("change", ayarlariKaydet);
+$("#baslat").addEventListener("click", baslat);
+$("#durdur").addEventListener("click", async () => {
+  try { await api("/api/durdur", {}); $("#durdur").disabled = true; $("#durdur").textContent = "Süren indirmeler bitince duracak…"; }
+  catch (e) { uyar(e.message); }
+});
+$("#klasorAc").addEventListener("click", klasoruAc);
+$("#klasorSifirla").addEventListener("click", () => {
+  if (varsayilanKlasor) { $("#klasor").value = varsayilanKlasor; ayarlariKaydet(); }
+});
+$("#klasorAc2").addEventListener("click", klasoruAc);
+$("#tekrar").addEventListener("click", () => {
+  if (!sonDurum) return;
+  const hatalilar = sonDurum.ogeler.filter((o) => o.durum === "hata").map((o) => o.satir);
+  $("#metin").value = hatalilar.join("\n");
+  ayarlariKaydet();
+  onizle().then(baslat);
+});
+$("#ornek").addEventListener("click", (e) => {
+  e.preventDefault();
+  const ornek = "# Her satır: sanatçı + şarkı + uzantı\n# Uzantı: mp3 m4a opus flac wav mp4 mkv webm\n" +
+    "tarkan kuzu kuzu mp3\nsezen aksu gidiyorum mp3\nbarış manço dağlar dağlar mp3\nmfö ele güne karşı mp4\n";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + ornek], { type: "text/plain;charset=utf-8" }));
+  a.download = "ornek-liste.txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+// ---------- Kapatma ----------
+// Program penceresiz calisir: acik sayfa ara ara haber verir. Sayfa kapaninca
+// birkac dakika icinde program da kendiliginden kapanir.
+setInterval(() => { if (!kapandi) fetch("/api/kimlik").catch(() => {}); }, 20000);
+
+$("#kapat").addEventListener("click", async () => {
+  if (sonDurum && sonDurum.calisiyor &&
+      !confirm("İndirme sürüyor. Kapatırsanız inmekte olan şarkılar yarıda kalır.\nYine de kapatılsın mı?")) return;
+  try { await api("/api/kapat", {}); } catch (_) {}
+  kapandi = true;
+  clearTimeout(anketZamanlayici);
+  document.querySelector(".kap").innerHTML = `<div class="kapandi"><div>
+    <img class="simge" src="/simge.png" alt="">
+    <h1>Vinyra kapandı</h1>
+    <div class="alt-baslik">Bu sekmeyi kapatabilirsiniz. Yeniden açmak için Vinyra'ya çift tıklayın.</div>
+  </div></div>`;
+});
+
+// ---------- Gerekli araclar ----------
+function araclariGoster(b) {
+  // Uygulama penceresinde kapatma pencerenin kendi dugmesiyle yapilir
+  $("#kapat").hidden = !!b.uygulama;
+  const y = $("#cipYtdlp"), f = $("#cipFfmpeg");
+  y.textContent = b.ytdlp ? "yt-dlp " + b.ytdlp : "yt-dlp yok";
+  y.className = "cip " + (b.ytdlp ? "ok" : "yok");
+  f.textContent = b.ffmpeg ? "ffmpeg hazır" : "ffmpeg yok";
+  f.className = "cip " + (b.ffmpeg ? "ok" : "yok");
+  const eksik = [];
+  if (!b.ytdlp) eksik.push("<li><b>yt-dlp</b>: şarkıları YouTube'dan indirir</li>");
+  if (!b.ffmpeg) eksik.push("<li><b>FFmpeg</b>: MP3 gibi formatlara dönüştürür, kapak ekler</li>");
+  $("#kurulum").hidden = !eksik.length;
+  $("#kurulumMetin").innerHTML = "Vinyra'nın çalışması için bu ücretsiz araçlar gerekiyor:<ul>" + eksik.join("") +
+    "</ul>Windows'un kendi paket yükleyicisi (winget) ile bu bilgisayara kurulurlar; internet gerekir, birkaç dakika sürer. " +
+    "Kurarak bu paketlerin lisans koşullarını kabul etmiş olursunuz.";
+}
+
+async function bilgiYukle() {
+  const b = await api("/api/bilgi");
+  araclariGoster(b);
+  return b;
+}
+
+function kurulumDurumu(metin, tur) {
+  const d = $("#kurulumDurum");
+  d.hidden = !metin;
+  d.textContent = metin || "";
+  d.className = "kurulum-durum " + (tur || "");
+}
+
+$("#kur").addEventListener("click", async () => {
+  $("#kur").disabled = true;
+  kurulumDurumu("Kurulum başlıyor…", "calisiyor");
+  try { await api("/api/kur", {}); } catch (e) { kurulumDurumu(e.message, "hata"); $("#kur").disabled = false; return; }
+  const izle = async () => {
+    let k;
+    try { k = await api("/api/kurulum"); } catch (_) { setTimeout(izle, 2000); return; }
+    if (k.calisiyor) { kurulumDurumu(k.mesaj, "calisiyor"); setTimeout(izle, 1500); return; }
+    $("#kur").disabled = false;
+    if (k.basarili) {
+      kurulumDurumu("");
+      await bilgiYukle().catch(() => {});
+      uyar("");
+    } else {
+      kurulumDurumu(k.mesaj, "hata");
+      $("#kur").textContent = "Yeniden dene";
+    }
+  };
+  izle();
+});
+
+// ---------- Acilis ----------
+(async function ac() {
+  $("#tablo").innerHTML = BOS_TABLO;
+  ayarlariYukle();
+  try {
+    const b = await bilgiYukle();
+    // Bir onceki kurulum hala suruyorsa (sayfa yenilendiyse) ilerlemeyi goster
+    api("/api/kurulum").then((k) => { if (k.calisiyor) $("#kur").click(); }).catch(() => {});
+    varsayilanKlasor = b.klasor;
+    if (!$("#klasor").value.trim()) $("#klasor").value = b.klasor;
+  } catch (e) { uyar(e.message); }
+  await anketle();
+  if (mod !== "is") await onizle();
+})();
+
+// ---------- Otomatik guncelleme ----------
+const GUNCELLEME_METNI = {
+  indiriliyor: (s) => `Vinyra ${s} indiriliyor…`,
+  bekliyor: (s) => `Vinyra ${s} hazır. İndirmeler bitince kurulacak.`,
+  kuruluyor: (s) => `Vinyra ${s} kuruluyor. Uygulama birazdan yeniden açılacak.`,
+};
+(async function guncellemeyiIzle() {
+  for (;;) {
+    let g;
+    try { g = await api("/api/guncelleme"); } catch { return; }
+    $("#surum").textContent = "v" + g.surum;
+    const d = g.guncelleme.durum, kutu = $("#guncelleme");
+    if (GUNCELLEME_METNI[d]) {
+      kutu.hidden = false; kutu.classList.remove("hata"); $("#guncellemeDonen").hidden = false;
+      $("#guncellemeMetin").textContent = GUNCELLEME_METNI[d](g.guncelleme.yeni_surum);
+    } else if (d === "hata" && g.guncelleme.yeni_surum) {
+      kutu.hidden = false; kutu.classList.add("hata"); $("#guncellemeDonen").hidden = true;
+      $("#guncellemeMetin").textContent = g.guncelleme.mesaj || "Güncelleme kurulamadı.";
+      return;
+    } else if (d === "guncel" || d === "hata" || d === "kapali") {
+      kutu.hidden = true; return;
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+})();
+</script>
+</body>
+</html>

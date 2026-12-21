@@ -1,0 +1,6 @@
+﻿# Derleme ciktilari
+/target/
+/dagitim/
+/cikti/
+*.exe
+WebView2Loader.dll

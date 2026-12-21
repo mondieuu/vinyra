@@ -1,0 +1,97 @@
+# Yeni sürüm: Cargo.toml'daki sürümü artırıp "vX.Y.Z" etiketi pushlanınca çalışır
+# (kurulum\surum-yayinla.ps1 bunu tek komutla yapar). Programı derler, yt-dlp ve
+# FFmpeg'i ekleyip Windows kurulum dosyasını üretir ve GitHub sürümüne yükler.
+# Uygulama her açılışta bu sürümü görüp kendini günceller.
+name: Sürüm yayınla
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  kurulum:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sürümü denetle
+        shell: pwsh
+        run: |
+          $surum = (Select-String Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $etiket = "${{ github.ref_name }}"
+          if ("${{ github.ref_type }}" -eq "tag" -and $etiket -ne "v$surum") {
+            throw "Etiket ($etiket) Cargo.toml sürümüyle (v$surum) aynı değil."
+          }
+          "SURUM=$surum" >> $env:GITHUB_ENV
+
+      - name: Derle
+        run: cargo build --release --locked
+
+      - name: Testler
+        run: cargo test --release --locked
+
+      - name: Dosyaları ve araçları topla
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ProgressPreference = "SilentlyContinue"
+          New-Item -ItemType Directory -Force dagitim\lisanslar | Out-Null
+          Copy-Item target\release\vinyra.exe, kaynaklar\vinyra.ico dagitim\
+
+          $kargo = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { "$env:USERPROFILE\.cargo" }
+          $wv = Get-ChildItem "$kargo\registry\src" -Directory | ForEach-Object { Get-ChildItem $_.FullName -Directory -Filter "webview2-com-sys-*" } | Select-Object -First 1
+          Copy-Item "$($wv.FullName)\x64\WebView2Loader.dll" dagitim\
+
+          Invoke-WebRequest "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe" -OutFile dagitim\yt-dlp.exe
+
+          Invoke-WebRequest "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
+          Expand-Archive ffmpeg.zip ffmpeg
+          $bin = (Get-ChildItem ffmpeg -Recurse -Filter ffmpeg.exe | Select-Object -First 1).Directory
+          Copy-Item "$($bin.FullName)\ffmpeg.exe", "$($bin.FullName)\ffprobe.exe" dagitim\
+          $lisans = Join-Path $bin.Parent.FullName "LICENSE"
+          if (Test-Path $lisans) { Copy-Item $lisans dagitim\lisanslar\FFmpeg-LICENSE.txt }
+          @"
+          Vinyra şu ücretsiz araçları kullanır:
+
+          yt-dlp      https://github.com/yt-dlp/yt-dlp      Lisans: Unlicense (kamu malı)
+          FFmpeg      https://ffmpeg.org                    Lisans: GPL v3 (bkz. FFmpeg-LICENSE.txt)
+                      Windows derlemesi: https://www.gyan.dev/ffmpeg/builds/
+          WebView2    Microsoft Edge WebView2 (WebView2Loader.dll), Microsoft'un dağıtım izniyle
+          "@ | Set-Content -Encoding utf8 dagitim\lisanslar\OKUBENI.txt
+
+      - name: Inno Setup kur
+        run: choco install innosetup -y --no-progress
+
+      - name: Kurulum dosyasını üret
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DKaynak=$PWD\dagitim" "/DSurum=$env:SURUM" kurulum\vinyra.iss
+          if ($LASTEXITCODE) { throw "Inno Setup başarısız" }
+          # Uygulama ve README hep bu sabit adı kullanır (son sürümün kalıcı indirme bağlantısı)
+          Copy-Item "cikti\Vinyra-Kurulum-$env:SURUM.exe" cikti\Vinyra-Kurulum.exe
+
+      - name: GitHub sürümüne yükle
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $etiket = "${{ github.ref_name }}"
+          gh release view $etiket *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $etiket cikti\Vinyra-Kurulum.exe --clobber
+          } else {
+            gh release create $etiket cikti\Vinyra-Kurulum.exe --title "Vinyra $env:SURUM" --generate-notes
+          }
+          if ($LASTEXITCODE) { throw "Sürüm yüklenemedi" }
+
+      - name: Kurulum dosyasını sakla (elle çalıştırmada)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Vinyra-Kurulum
+          path: cikti/Vinyra-Kurulum.exe
