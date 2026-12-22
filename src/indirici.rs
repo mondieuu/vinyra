@@ -1325,6 +1325,9 @@ fn etiket_argumanlari(a: &mut Vec<String>) {
         // Uzun video aciklamasi yerine kaynak link
         ("--parse-metadata", "%(webpage_url)s:%(meta_comment)s", ""),
         ("--parse-metadata", "%(webpage_url)s:%(meta_description)s", ""),
+        // YouTube'un kategorisi ("Music") muzik turu degil: tur bos kalsin ki
+        // calarlar butun sarkilari tek turde toplamasin, gercegini bulabilsin
+        ("--parse-metadata", ":(?P<meta_genre>)", ""),
     ];
     a.push("--embed-metadata".into());
     for (secenek, x, y) in kurallar {
