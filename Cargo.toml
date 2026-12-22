@@ -1,6 +1,6 @@
 [package]
 name = "vinyra"
-version = "1.2.0"
+version = "1.2.1"
 edition = "2021"
 description = "Vinyra: sarki listesini ya da playlist'i bulup istenen formatta indiren masaustu uygulamasi"
 
