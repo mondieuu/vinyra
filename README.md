@@ -17,7 +17,7 @@ Paste a Spotify or YouTube link, or type a song name. Vinyra finds the right rec
 3. Choose where your songs should be saved. The default is `Music\Vinyra`.
 4. Click **Download and start**. Vinyra gets the two free tools it needs, yt-dlp and FFmpeg (about 60 MB, or 145 MB on Windows versions that cannot open 7z files), checks them with SHA-256 and saves them in a `tools` folder inside your music folder.
 
-You can close the window and go on while they download. Songs you add wait for the tools and then start by themselves. With **Later** you can use the player without the tools; Vinyra checks them at every opening and asks again while one is missing or does not work.
+You can close the window and go on while they download. Songs you add wait for the tools and then start by themselves. Vinyra checks the tools at every opening and shows this window again while one is missing or does not work. It can only be closed once the download has started, or when it failed, for example without internet.
 
 Vinyra needs Windows 10 or 11 (64-bit) and Microsoft's **WebView2**, which they normally include.
 

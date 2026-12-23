@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- The window for missing download tools has no Later button anymore.
+
 ## 1.3.2
 
 - Vinyra checks its download tools at every opening and shows a window when one is missing or does not work. Before, choosing Later once turned this off for good.

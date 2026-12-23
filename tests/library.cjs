@@ -408,11 +408,21 @@ setTimeout(async () => {
     setup = { calisiyor: false, basarili: true };
     await new Promise((r) => setTimeout(r, 700));
     assert.ok(!$("#setup").open);
-    // Later keeps the folder and fetches no tools.
+    // Without the tools the window cannot be closed, until they download or that failed.
     w.eval("toolInfo = {}; openSetup()");
-    click("#setupLater");
+    assert.ok($("#setupHide").hidden);
+    const esc = new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    w.document.dispatchEvent(esc);
+    assert.ok(esc.defaultPrevented);
+    setup = { calisiyor: true, mesaj: "", oran: 0 };
+    click("#setupGo");
     await new Promise((r) => setTimeout(r, 60));
-    assert.deepEqual(calls[1], { klasor: "D:\\Songs\\", araclar: false });
+    assert.ok(!$("#setupHide").hidden);
+    setup = { calisiyor: false, basarili: false, mesaj: "No internet" };
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal($("#setupHide").textContent, "Close");
+    click("#setupHide");
+    assert.ok(!$("#setup").open);
     click("#downloadsBtn");
     // Closed while the tools download: a card follows them and downloads wait for them.
     setup = { calisiyor: true, mesaj: "Getting the download tools… 40%", oran: 0.4 };

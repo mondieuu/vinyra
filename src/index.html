@@ -1061,7 +1061,6 @@ function openSetup(first = false) {
   setupBusy(false);
   setupState("");
   $("#setupGo").textContent = missing ? "Download and start" : "Start";
-  $("#setupLater").hidden = !missing;
   showToolsPath();
   $("#setup").showModal();
   $("#setupGo").focus({ preventScroll: true });
@@ -1078,7 +1077,8 @@ function setupState(text, kind = "", part = 0) {
 function setupBusy(on) {
   $("#setup").classList.toggle("busy", on);
   for (const id of ["setupPath", "setupBrowse", "setupGo"]) $("#" + id).disabled = on;
-  $("#setupLater").textContent = on ? "Continue in background" : "Later";
+  $("#setupHide").hidden = !on;
+  $("#setupHide").textContent = "Continue in background";
 }
 async function useFolder(folder, araclar) {
   await api("/api/kur", { klasor: folder, araclar });
@@ -1093,7 +1093,13 @@ function prepareSetup() {
   $("#toolRetry").addEventListener("click", () => openSetup());
   $("#setupPath").addEventListener("input", showToolsPath);
   $("#setupBrowse").addEventListener("click", () => window.ipc?.postMessage("folder"));
-  $("#setupLater").addEventListener("click", () => $("#setup").close());
+  $("#setupHide").addEventListener("click", () => $("#setup").close());
+  // Without the tools the window stays until they are on their way.
+  const stay = (e) => {
+    if ($("#setup").open && toolsMissing() && $("#setupHide").hidden) e.preventDefault();
+  };
+  $("#setup").addEventListener("cancel", stay);
+  document.addEventListener("keydown", (e) => e.key === "Escape" && stay(e));
   $("#setupGo").addEventListener("click", async () => {
     const missing = toolsMissing();
     setupBusy(true);
@@ -1106,7 +1112,7 @@ function prepareSetup() {
     if (missing) watchSetup();
     else $("#setup").close();
   });
-  // Closed with Later or Esc: the folder still counts, and the tools can be fetched in Downloads.
+  // Closed with Esc: the folder still counts.
   $("#setup").addEventListener("close", async () => {
     if (setupDone) return;
     answerWaiters(false);
@@ -1132,6 +1138,9 @@ async function watchSetup() {
     setupState(k.mesaj, "hata");
     setupBusy(false);
     $("#setupGo").textContent = "Try again";
+    // Such as without internet: the songs that are already here can still be played.
+    $("#setupHide").hidden = false;
+    $("#setupHide").textContent = "Close";
     return;
   }
   setupState("Tools are ready.", "", 1);

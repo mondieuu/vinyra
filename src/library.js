@@ -50,7 +50,7 @@ document.body.insertAdjacentHTML(
   <ul><li id="setupYtdlp"><b>yt-dlp</b>finds and downloads the songs</li><li id="setupFfmpeg"><b>FFmpeg</b>converts them and adds covers</li></ul>
   <small>Vinyra needs these free tools. They come from their official sources (about 60 MB) and are saved in <span id="setupToolsPath"></span>.</small></section>
  <div id="setupProgress"><div id="setupBar"></div><p id="setupState" role="status"></p></div>
- <div class="dialogActions"><button type="button" id="setupLater">Later</button><button type="button" class="ana" id="setupGo"></button></div></dialog>
+ <div class="dialogActions"><button type="button" id="setupHide" hidden></button><button type="button" class="ana" id="setupGo"></button></div></dialog>
 <dialog id="artwork"><h2>Choose cover</h2><small id="artTitle"></small>
 <div class="line artSources"><button data-source="apple">Apple Music</button><button data-source="deezer">Deezer</button><button data-source="spotify">Spotify</button><button data-source="youtube">YouTube</button></div>
 <div id="artResults" aria-live="polite"></div>
