@@ -937,6 +937,16 @@ pub fn ffmpeg_var_mi(ayarlar: &Ayarlar) -> bool {
             .is_ok()
 }
 
+/// Starts FFmpeg, so a damaged file does not count as a working one.
+pub fn ffmpeg_works(ayarlar: &Ayarlar) -> bool {
+    let tool = ayarlar.ffmpeg.clone().unwrap_or_else(|| "ffmpeg".into());
+    komut(tool)
+        .arg("-version")
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
 pub const YTDLP_KURULUM: &str = "yt-dlp was not found. Open Vinyra to download it, or put yt-dlp.exe next to this program.";
 pub const FFMPEG_KURULUM: &str = "FFmpeg was not found. It is needed to convert audio. Open Vinyra to download it.";
 

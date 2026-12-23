@@ -2080,7 +2080,7 @@ body:has(#detail.homePage) {
   gap: 10px;
   width: min(320px, calc(100vw - 32px));
 }
-#notices[hidden] {
+#notices.elsewhere #toolCard {
   display: none;
 }
 #notices > .infoCard {

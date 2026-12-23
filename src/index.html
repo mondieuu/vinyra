@@ -1049,7 +1049,8 @@ let setupDone = false;
 const toolsMissing = () => !toolInfo.ytdlp || !toolInfo.ffmpeg;
 function openSetup(first = false) {
   const missing = toolsMissing();
-  $("#setupTitle").textContent = first ? "Welcome to Vinyra" : "Get the download tools";
+  $("#setupTitle").textContent = first ? "Welcome to Vinyra"
+    : !missing ? "Music folder" : toolInfo.broken ? "The download tools do not work" : "The download tools are missing";
   $("#setupPath").value = $("#klasor").value;
   $("#setupTools").hidden = !missing;
   $("#setupYtdlp").hidden = !!toolInfo.ytdlp;
@@ -1110,13 +1111,11 @@ function prepareSetup() {
     if (setupDone) return;
     answerWaiters(false);
     const standard = $("#klasor").value;
-    prefs.setupLater = true;
     try { await useFolder($("#setupPath").value.trim(), false); }
     catch (e) {
       tell(e.message);
       await useFolder(standard, false).catch(() => {});
     }
-    storeLibrary();
   });
 }
 async function watchSetup() {
@@ -1168,7 +1167,8 @@ async function watchSetup() {
     // Bir onceki kurulum hala suruyorsa (sayfa yenilendiyse) ilerlemeyi goster
     const k = await api("/api/kurulum").catch(() => ({}));
     if (k.calisiyor) watchSetup();
-    else if (first || (toolsMissing() && !prefs.setupLater)) openSetup(first);
+    // Asked at every opening for as long as a tool is missing or does not work.
+    else if (first || toolsMissing()) openSetup(first);
   } catch (e) { uyar(e.message); }
 })();
 

@@ -418,7 +418,7 @@ setTimeout(async () => {
     setup = { calisiyor: true, mesaj: "Getting the download tools… 40%", oran: 0.4 };
     w.eval("toolInfo = { ytdlp: '', ffmpeg: false }; watchSetup()");
     await new Promise((r) => setTimeout(r, 60));
-    assert.ok(!$("#toolCard").hidden && !$("#notices").hidden);
+    assert.ok(!$("#toolCard").hidden && !$("#notices").classList.contains("elsewhere"));
     assert.equal($("#toolCard").style.getPropertyValue("--done"), "40%");
     w.eval("window.answers = []; toolsReady().then((ready) => answers.push(ready))");
     await new Promise((r) => setTimeout(r, 60));

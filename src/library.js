@@ -133,7 +133,7 @@ document.body.insertAdjacentHTML(
 <div id="toast" role="status" hidden></div>
 <div id="notices"><div class="infoCard" id="toolCard" role="status" hidden><b></b><span></span><i></i><div><button type="button" class="ana" id="toolRetry">Try again</button></div></div></div>`,
 );
-// Cards at the top right of Downloads, about tools and new versions.
+// Cards at the top right: new versions on every page, the tools only on Downloads.
 $("#notices").append($("#guncelleme"));
 
 const libraryKey = "vinyra.library.1";
@@ -219,6 +219,7 @@ function plainText(text) {
 for (const list of prefs.lists) if (list.about) list.about = plainText(list.about);
 document.documentElement.classList.toggle("motionOff", prefs.motion === false);
 delete prefs.sort;
+delete prefs.setupLater;
 delete prefs.sorts;
 delete prefs.orders;
 delete prefs.cardOrders;
@@ -2390,7 +2391,8 @@ function renderLibrary(rebuild = true) {
     .forEach((el) => el.classList.toggle("active", el.dataset.page === page || el.dataset.page === tab));
   $("#downloadsBtn").classList.toggle("active", page === "downloads");
   numbers = new Map();
-  $(".kap").hidden = $("#notices").hidden = page !== "downloads";
+  $(".kap").hidden = page !== "downloads";
+  $("#notices").classList.toggle("elsewhere", page !== "downloads");
   $("#settingsPage").hidden = page !== "settings";
   $("#detail").hidden = ["downloads", "settings"].includes(page);
   $("#detail").classList.toggle("homePage", page === "home");

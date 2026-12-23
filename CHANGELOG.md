@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- Vinyra checks its download tools at every opening and shows a window when one is missing or does not work. Before, choosing Later once turned this off for good.
+- The "Update available" card is shown on every page, not only on Downloads.
+
 ## 1.3.1
 
 - The download tools arrive much faster: a smaller FFmpeg file from a faster server, and both tools at the same time.

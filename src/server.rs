@@ -487,11 +487,15 @@ fn isle(app: &Uygulama, mut istek: Request) {
             guncellemeyi_bekle();
             let yt_dlp = app.araclar.lock().unwrap().0.clone();
             let ytdlp = downloader::ytdlp_surumu(&yt_dlp);
-            let ffmpeg = downloader::ffmpeg_var_mi(&ayarlar_taslagi(app));
+            let settings = ayarlar_taslagi(app);
+            let ffmpeg = downloader::ffmpeg_works(&settings);
+            // A tool that is there but does not start, such as a damaged file.
+            let broken = (ytdlp.is_none() && PathBuf::from(&yt_dlp).is_file())
+                || (!ffmpeg && settings.ffmpeg.is_some_and(|path| path.is_file()));
             let klasor = app.durum.lock().unwrap().klasor.clone();
             json(
                 istek,
-                &serde_json::json!({ "ytdlp": ytdlp, "ffmpeg": ffmpeg, "klasor": klasor, "uygulama": app.uygulama_modu }),
+                &serde_json::json!({ "ytdlp": ytdlp, "ffmpeg": ffmpeg, "broken": broken, "klasor": klasor, "uygulama": app.uygulama_modu }),
             )
         }
         (true, "/api/durum") => {
@@ -1173,7 +1177,7 @@ fn kurulumu_baslat(app: &Uygulama) {
     let kurulum = Arc::clone(&app.kurulum);
     thread::spawn(move || {
         let ytdlp_eksik = downloader::ytdlp_surumu(&ayarlar.yt_dlp).is_none();
-        let ffmpeg_eksik = !downloader::ffmpeg_var_mi(&ayarlar);
+        let ffmpeg_eksik = !downloader::ffmpeg_works(&ayarlar);
         let bildir = |m: String, oran: f32| {
             println!("{m}");
             let mut k = kurulum.lock().unwrap();
