@@ -1,0 +1,35 @@
+# Changelog
+
+## 1.3.0
+
+The first portable release: one `Vinyra.exe`, without an installer.
+
+**If you have 1.2.0 or 1.2.1:** it does not update to this version by itself. Download the exe, then uninstall the old version in Windows Settings. Your songs are kept.
+
+### New
+- First-launch window that asks where songs are saved and downloads yt-dlp and FFmpeg into a `tools` folder there.
+- A full music library: Home, Songs, Albums, Artists, Liked songs, playlists, search and sorting.
+- A player with shuffle, repeat, smooth pause and resume, a sound wave and taskbar controls.
+- Playlists with drag and drop, copies of songs, own covers and descriptions, and undo.
+- Albums can be pinned next to playlists. Album pages show and download the songs you are missing.
+- Playlist links open into a list that you can check before downloading, and become playlists in the library.
+- Library file with daily backups. Playlists follow files that were renamed or moved.
+
+### Changed
+- The whole app is in English.
+- Opus is the default format, and up to 25 songs download at a time.
+- Better matching by title, artist and duration, with explicit versions first.
+- Vinyra tells you when a new version is out, instead of installing it.
+- Long lists, covers and starts are faster. See [PERFORMANCE.md](PERFORMANCE.md).
+
+### Removed
+- The Windows installer and automatic app updates.
+- Video downloads.
+
+## 1.2.1
+
+- YouTube's category is no longer saved as the genre of a song.
+
+## 1.2.0
+
+- First version on GitHub: song lists, YouTube and Spotify playlists, desktop window, installer and automatic updates.

@@ -1,6 +1,5 @@
-# Her push ve pull request'te programın derlendiğini ve testlerin geçtiğini denetler.
-# Böylece main'e giren her değişiklik, sürüm yayınlanmadan önce sınanmış olur.
-name: Denetle
+# Builds Vinyra and runs its tests on every push to main and every pull request.
+name: Check
 
 on:
   push:
@@ -9,19 +8,24 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: denetle-${{ github.ref }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  derle-ve-sina:
+  build-and-test:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Derle
+      - name: Build
         run: cargo build --release --locked
 
-      - name: Testler
+      - name: Tests
         run: cargo test --release --locked
+
+      - name: Interface test
+        run: |
+          npm install --no-save --no-package-lock jsdom
+          node tests/library.cjs

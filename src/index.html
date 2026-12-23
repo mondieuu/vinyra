@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Vinyra</title>
+<link rel="icon" href="/icon.png">
+<style>
+  :root {
+    color-scheme: dark;
+    --zemin: #191716; --yuzey: #242120; --yuzey2: #302c2a; --dolgu: #ffffff0d;
+    --yazi: #faf5ef; --yazi2: #beb5af; --yazi3: #9d928c; --ayrac: #ffffff17;
+    --vurgu: #ff927e; --vurgu-zemin: #ff927e20; --accent: #ff856f;
+    --yesil: #8dddab; --yesil-zemin: #8dddab1c;
+    --kirmizi: #ff8c94; --kirmizi-zemin: #ff8c941c;
+    --turuncu: #f2be7b; --turuncu-zemin: #f2be7b1c;
+    --anahtar-kapali: #56504c;
+    --golge: 0 3px 10px #00000012;
+    --r-buyuk: 16px; --r: 9px;
+    --gecis: .26s cubic-bezier(.22,.65,.32,1);
+  }
+  html.motionOff *, html.motionOff *::before, html.motionOff *::after {
+    transition: none !important; animation: none !important;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--zemin); color: var(--yazi);
+    font: 15px/1.47 Consolas, monospace;
+    -webkit-font-smoothing: antialiased; letter-spacing: -.01em;
+  }
+
+  h1 { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+  textarea { display: block; width: 100%; border: 0; background: transparent; color: var(--yazi); outline: none; }
+  textarea:focus-visible { box-shadow: 0 0 0 3px var(--vurgu-zemin); }
+  code { background: var(--dolgu); padding: 1px 5px; border-radius: 5px;
+    font: 12.5px Consolas, monospace; }
+  a { color: var(--vurgu); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  select { appearance: none; -webkit-appearance: none; border: 0; background-color: transparent; color: var(--yazi2);
+    font: inherit; text-align: right; text-align-last: right; padding: 6px 20px 6px 6px; border-radius: 7px; cursor: pointer;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='14' viewBox='0 0 10 14'%3E%3Cpath d='M1.5 5 5 1.5 8.5 5M1.5 9 5 12.5 8.5 9' fill='none' stroke='%238e8e93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 4px center; max-width: 62%; }
+  select:hover { background-color: var(--dolgu); }
+  select:focus-visible { outline: 3px solid var(--vurgu-zemin); }
+  select option, select optgroup { color: initial; text-align: left; }
+
+  /* Anahtar (toggle) */
+  input[type=checkbox].anahtar { appearance: none; -webkit-appearance: none; flex: none; margin: 0; cursor: pointer;
+    width: 51px; height: 31px; border-radius: 99px; background: var(--anahtar-kapali); position: relative;
+    transition: background var(--gecis); }
+  input[type=checkbox].anahtar::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px;
+    border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0,0,0,.15), 0 1px 1px rgba(0,0,0,.16);
+    transition: transform var(--gecis); }
+  input[type=checkbox].anahtar:checked { background: var(--yesil); }
+  input[type=checkbox].anahtar:checked::after { transform: translateX(20px); }
+  input[type=checkbox].anahtar:focus-visible { outline: 3px solid var(--vurgu-zemin); outline-offset: 2px; }
+
+  input[type=text] { flex: 1; min-width: 0; padding: 8px 11px; border-radius: 9px; border: 0; background: var(--dolgu);
+    color: var(--yazi); font: 13.5px/1.4 inherit; font-family: inherit; outline: none; }
+  input[type=text]:focus-visible { box-shadow: 0 0 0 3px var(--vurgu-zemin); }
+
+  /* Dugmeler */
+  button { font: inherit; border: 0; border-radius: var(--r); padding: 7px 13px; cursor: pointer; white-space: nowrap;
+    background: var(--dolgu); color: var(--vurgu); font-weight: 500;
+    transition: background-color var(--gecis), color var(--gecis), box-shadow var(--gecis), filter var(--gecis), opacity var(--gecis); }
+  button:hover:not(:disabled) { filter: brightness(.96); }
+  /* With animations on, library.js presses buttons softly. */
+  .motionOff button:active:not(:disabled) { filter: brightness(.8); }
+  button:focus-visible { outline: 3px solid var(--vurgu-zemin); outline-offset: 2px; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.ana { display: block; width: 100%; padding: 14px 18px; font-size: 17px; font-weight: 600; letter-spacing: -.01em;
+    background: var(--vurgu); color: #fff; border-radius: 12px; }
+  button.ana:hover:not(:disabled) { filter: brightness(1.08); }
+  button.yikici { color: var(--kirmizi); }
+  .uyari { display: none; margin-top: 14px; padding: 12px 14px; border-radius: var(--r); font-size: 14px;
+    background: var(--kirmizi-zemin); color: var(--kirmizi); }
+
+  /* Rozetler */
+  .rozet { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; line-height: 1;
+    padding: 4px 8px; border-radius: 6px; background: var(--dolgu); color: var(--yazi2); vertical-align: 1px; }
+  .rozet.fmt { font-weight: 600; text-transform: uppercase; letter-spacing: .02em; }
+  .rozet.tamam { background: var(--yesil-zemin); color: var(--yesil); }
+  .rozet.hata { background: var(--kirmizi-zemin); color: var(--kirmizi); }
+  .rozet.atlandi, .rozet.iptal { background: var(--turuncu-zemin); color: var(--turuncu); }
+  .rozet.calisiyor { background: var(--vurgu-zemin); color: var(--vurgu); }
+  .rozet.calisiyor::before { content: ""; width: 9px; height: 9px; border-radius: 50%; flex: none;
+    border: 1.6px solid currentColor; border-right-color: transparent; animation: don .8s linear infinite; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  /* Alt bilgi */
+  footer { margin-top: 36px; display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center;
+    font-size: 12.5px; color: var(--yazi2); padding: 0 4px; }
+  footer .durumlar { margin-left: auto; display: flex; gap: 14px; }
+  .cip { display: inline-flex; align-items: center; gap: 6px; }
+  .cip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--yazi3); }
+  .cip.ok::before { background: var(--yesil); }
+  .cip.yok { color: var(--kirmizi); }
+  .cip.yok::before { background: var(--kirmizi); }
+  footer .durumlar { align-items: center; }
+  button.kucuk-dugme { padding: 5px 10px; font-size: 12.5px; }
+  .kapandi { min-height: 70vh; display: grid; place-items: center; text-align: center; }
+  .kapandi h1 { margin: 18px 0 6px; }
+  .kapandi .simge { margin: 0 auto; }
+  .surum { font-size: 13px; font-weight: 500; color: var(--yazi2); letter-spacing: 0; vertical-align: middle; }
+  .guncelleme { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; padding: 12px 16px;
+    border-radius: var(--r-buyuk); background: var(--vurgu-zemin); color: var(--yazi); font-size: 15px; }
+  .guncelleme.hata { background: var(--turuncu-zemin); }
+  .donen { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--vurgu); border-right-color: transparent;
+    animation: don 0.9s linear infinite; }
+  @keyframes don { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .donen { animation-duration: 3s; } }
+  .kurulum { margin-top: 22px; padding: 16px; border-radius: var(--r-buyuk); background: var(--yuzey);
+    box-shadow: var(--golge); border-left: 4px solid var(--turuncu); }
+  .kurulum-baslik { font-weight: 600; margin-bottom: 4px; }
+  .kurulum-metin { font-size: 13.5px; color: var(--yazi2); }
+  .kurulum-metin ul { margin: 6px 0; padding-left: 20px; color: var(--yazi); }
+  .kurulum-durum { margin: 10px 0 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+  .kurulum-durum.calisiyor::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none;
+    border: 2px solid var(--vurgu); border-right-color: transparent; animation: don .8s linear infinite; }
+  .kurulum-durum.hata { color: var(--kirmizi); }
+  .kurulum button { margin-top: 12px; background: var(--vurgu); color: #fff; }
+  .gizli-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>
+<link rel="stylesheet" href="/library.css">
+</head>
+<body>
+<div class="guncelleme" id="guncelleme" role="status" aria-live="polite" hidden>
+  <span id="guncellemeMetin"></span>
+  <button type="button" id="updateOpen">Open page</button>
+  <button type="button" id="updateLater">Not now</button>
+</div>
+<div class="kap" hidden>
+  <section class="hero line" id="downloadHero">
+    <span class="art" id="downloadArt"></span>
+    <div>
+      <small><span id="downloadPhase" aria-live="polite">Downloads</span><b id="platformName"></b></small>
+      <h1 id="downloadName">Downloads</h1>
+      <span id="ozet"></span>
+      <div class="actions">
+        <button class="ana" id="baslat">Download</button>
+        <button class="yikici" id="durdur" hidden>Stop</button>
+        <button id="tekrar" hidden>Retry failed songs</button>
+        <button id="restore" hidden></button>
+        <button id="clearList" hidden>Clear</button>
+        <button id="klasorAc2">Open folder</button>
+      </div>
+    </div>
+    <div id="genelCubuk"><div></div></div>
+  </section>
+  <form id="addBox">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3A4.5 4.5 0 0 0 13 4.6l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1.2-1.2"/></svg>
+    <input type="text" id="addText" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Song or link to download" placeholder="Paste a Spotify or YouTube link, or type a song name">
+    <button>Add</button>
+  </form>
+  <input type="hidden" id="format" value="opus">
+  <input type="hidden" id="klasor">
+
+  <div class="formatBar">
+    <div class="chips" role="group" aria-label="Format">
+      <button data-format="opus" title="YouTube's own best sound, saved as it is">OPUS</button><button data-format="mp3">MP3</button><button data-format="m4a">M4A</button><button data-format="flac">FLAC</button><button data-format="wav">WAV</button>
+    </div>
+    <div class="chips">
+      <input type="hidden" id="sesKalite" value="0">
+      <button type="button" id="qualityBtn" title="Audio quality" aria-haspopup="menu" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      <label class="playlistSwitch" data-save="list" title="Playlist links are also saved as playlists, and albums are pinned next to them"><span aria-hidden="true"><span>Just download</span><span data-for="list">Create playlist</span><span data-for="album">Pin to playlists</span><span data-for="both">Create and pin</span></span><input type="checkbox" class="anahtar" role="switch" id="savePlaylist" aria-label="Create playlist" checked></label>
+    </div>
+  </div>
+
+  <div class="kurulum" id="kurulum" hidden role="region" aria-labelledby="kurulumBaslik">
+    <div class="kurulum-baslik" id="kurulumBaslik">Download tools are missing</div>
+    <div class="kurulum-metin" id="kurulumMetin"></div>
+    <div class="kurulum-durum" id="kurulumDurum" aria-live="polite" hidden></div>
+    <button id="kur">Get the tools</button>
+  </div>
+  <div class="uyari" id="uyari" role="alert"></div>
+  <div class="notlar" id="uyarilar" hidden></div>
+
+  <div class="trackHeader" id="downloadHeader" hidden><div class="columnNames"><span>#</span><span>Name</span><span class="albumHeading">Album</span><span class="timeHeading">Duration</span><span class="statusHeading">Status</span></div></div>
+  <div id="tablo"></div>
+  <div class="emptyDownloads" id="emptyDownloads">
+    <b>Nothing to download yet</b>
+    Paste a link or type a song name above, then press Enter.<br>
+    You can paste many lines at once, or drop a TXT file here.<br>
+    Songs copied in the Spotify desktop app with Ctrl+C work too.
+  </div>
+
+  <footer>
+    <span class="durumlar">
+      <span class="cip" id="cipYtdlp">yt-dlp …</span>
+      <span class="cip" id="cipFfmpeg">FFmpeg …</span>
+      <button class="yikici kucuk-dugme" id="kapat" hidden title="Stops the program. It also stops by itself a few minutes after you close this page.">Quit Vinyra</button>
+    </span>
+  </footer>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const AYAR_ALANLARI = ["format", "sesKalite", "klasor", "savePlaylist"];
+// v2: varsayilan klasor Muzik oldu; eski kayitli klasor ayarlari dikkate alinmaz
+const AYAR_ANAHTARI = "vinyra.v2";
+const DURUM_ADI = {
+  kontrol: "Check",
+  hazir: "Ready", bekliyor: "Waiting", araniyor: "Searching", indiriliyor: "Downloading",
+  isleniyor: "Converting", dogrulaniyor: "Checking", tamam: "Done", atlandi: "Already there",
+  hata: "Failed", iptal: "Stopped", aciliyor: "Opening playlist",
+};
+const CALISAN = new Set(["araniyor", "indiriliyor", "isleniyor", "dogrulaniyor", "aciliyor"]);
+const ASAMA_BASLIK = { indirme: "Downloading", tekrar: "Retrying failed songs", dogrulama: "Checking files" };
+
+let mod = "onizleme";          // "is" while the list also shows a download
+// One song or link per line. Lives only while the app is open.
+let listText = "";
+// The list under review. Song objects keep their match while lines are added.
+let rows = [];
+let tasks = [];
+let heading = {};                // name and cover when the list is one playlist or album
+const playlists = new Map();     // link -> { pending, error, songs, list, note }
+const typedSongs = new Map();    // typed line -> song
+const pickedVersions = new Map(); // typed line -> version chosen before it was listed
+// Songs under review come first, then the songs of the download.
+const jobItems = () => (mod === "is" && sonDurum?.ogeler) || [];
+const drawRows = () => tabloyuCiz([...rows, ...jobItems()]);
+const allThere = (items) => items.every((o) => ["tamam", "atlandi"].includes(o.durum));
+const readySongs = () => rows.filter((o) => !o.playlist);
+const songKey = (o) => o.format + (o.kaynak || o.arama);
+let anketZamanlayici = null;
+let sonDurum = null;
+let kapandi = false;
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function api(yol, govde) {
+  const secenek = govde === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(govde),
+  };
+  const r = await fetch(yol, secenek);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.hata || "Server error (" + r.status + ")");
+  return j;
+}
+
+function uyar(mesaj) {
+  const u = $("#uyari");
+  u.textContent = mesaj || "";
+  u.style.display = mesaj ? "block" : "none";
+}
+
+function ayarlar() {
+  return {
+    format: $("#format").value,
+    // Song names come first. Links without a known name use the YouTube title.
+    isim: "liste",
+    ses_kalite: $("#sesKalite").value,
+    paralel: 25,
+    klasor: $("#klasor").value.trim(),
+    otomatik_tekrar: true,
+    sansursuz: true,
+  };
+}
+
+function ayarlariKaydet() {
+  const a = {};
+  for (const id of AYAR_ALANLARI) {
+    const el = $("#" + id);
+    a[id] = el.type === "checkbox" ? el.checked : el.value;
+  }
+  a.opusDefault = true;
+  localStorage.setItem(AYAR_ANAHTARI, JSON.stringify(a));
+  window.keepSettings?.();
+}
+
+function ayarlariYukle() {
+  try {
+    const a = JSON.parse(localStorage.getItem(AYAR_ANAHTARI) || "{}");
+    // MP3 was the default before Opus. It is switched once and can be chosen again.
+    if (!a.opusDefault && a.format === "mp3") a.format = "opus";
+    for (const id of AYAR_ALANLARI) {
+      if (a[id] === undefined) continue;
+      const el = $("#" + id);
+      if (el.type === "checkbox") el.checked = a[id]; else el.value = a[id];
+    }
+  } catch (_) {}
+  showFormat();
+}
+
+function showFormat() {
+  const chips = [...document.querySelectorAll("[data-format]")];
+  // Older settings may still name a video format.
+  if (!chips.some((b) => b.dataset.format === $("#format").value)) $("#format").value = "opus";
+  for (const b of chips) b.setAttribute("aria-pressed", b.dataset.format === $("#format").value);
+  showQuality();
+}
+
+const QUALITIES = { "0": "Best quality", "320K": "320 kbps", "256K": "256 kbps", "192K": "192 kbps", "128K": "128 kbps" };
+function showQuality() {
+  if (!QUALITIES[$("#sesKalite").value]) $("#sesKalite").value = "0";
+  $("#qualityBtn span").textContent = QUALITIES[$("#sesKalite").value];
+}
+
+// ---------- Links and platforms ----------
+const PLATFORMS = [
+  { name: "Spotify", link: /open\.spotify\.com|^spotify:/i, color: "#1ed760", ink: "#06210f" },
+  { name: "YouTube", link: /youtube\.com|youtu\.be/i, color: "#ff0033" },
+  { name: "Apple Music", link: /music\.apple\.com|itunes\.apple\.com/i, color: "#ff4fa3", later: true },
+  { name: "Deezer", link: /deezer\.(?:com|page\.link)/i, color: "#a238ff", later: true },
+  { name: "SoundCloud", link: /soundcloud\.com/i, color: "#ff6a1f" },
+];
+const platformOf = (text) => PLATFORMS.find((p) => p.link.test((text || "").trim()));
+const songPlatform = (o) => platformOf(o.spotify || o.platform === "spotify" ? "spotify:" : o.kaynak || o.arama);
+// The platform most of these songs come from. Songs typed by name have none.
+function mainPlatform(items) {
+  const counts = new Map();
+  for (const o of items) {
+    const platform = songPlatform(o);
+    if (platform) counts.set(platform, (counts.get(platform) || 0) + 1);
+  }
+  return [...counts].reduce((best, next) => (next[1] > (best?.[1] || 0) ? next : best), null)?.[0];
+}
+// The page glows in the color of the link being typed, then of the songs that were just
+// added, then of the download.
+function showPlatform() {
+  const platform = platformOf($("#addText").value) || mainPlatform(rows) || mainPlatform(jobItems());
+  const page = $(".kap");
+  page.classList.toggle("branded", !!platform);
+  page.style.setProperty("--platform", platform?.color || "transparent");
+  page.style.setProperty("--tint", platform?.color || "var(--accent)");
+  page.style.setProperty("--ink", platform?.ink || "#fff");
+  $("#platformName").textContent = platform?.name || "";
+}
+
+async function addDownload(text) {
+  let lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return $("#addText").focus();
+  const later = lines.map(platformOf).find((p) => p?.later);
+  if (later) {
+    tell(`${later.name} links do not work yet. Use a Spotify or YouTube link.`);
+    lines = lines.filter((line) => !platformOf(line)?.later);
+    if (!lines.length) return;
+  }
+  if (lines.length === 1 && !isLink(lines[0].split(/\s/)[0]) && prefs.versionMode !== "auto") {
+    const query = lines[0].replace(/[\s.]+(?:mp3|m4a|opus|flac|wav|mp4|mkv|webm)$/i, "");
+    const id = await chooseVersion(query, "", true);
+    if (!id) return;
+    if (id !== "auto") pickedVersions.set(query, pickedVersion);
+  }
+  $("#addText").value = "";
+  await addLines(lines);
+  showPlatform();
+}
+$("#addBox").addEventListener("submit", (e) => { e.preventDefault(); addDownload($("#addText").value); });
+$("#addText").addEventListener("input", showPlatform);
+$("#addText").addEventListener("paste", (e) => {
+  // A text field would join the lines, so a pasted list is added straight away.
+  const text = e.clipboardData.getData("text").trim();
+  if (!text.includes("\n")) return;
+  e.preventDefault();
+  addDownload(text);
+});
+
+// ---------- Playing finished songs ----------
+function downloadedTracks() {
+  const found = new Map();
+  for (const o of jobItems()) {
+    if (!o.medya || found.has(o.medya)) continue;
+    const d = o.dogrulama || {};
+    found.set(o.medya, songs.get(o.medya) || {
+      id: o.medya,
+      title: o.info?.title || d.baslik || songName(o),
+      artist: o.info?.artist || d.sanatci || "",
+      d: { ...d, album: d.album || o.info?.album || "", sure: d.sure || o.info?.duration || 0 },
+      url: "/medya/" + o.medya,
+      added: Date.now(),
+      art: "/medya/" + o.medya + "/kapak",
+    });
+  }
+  return [...found.values()];
+}
+function playDownload(id) {
+  if (queue[position]?.id === id) return togglePlayback();
+  const list = downloadedTracks();
+  playCollection(list, list.findIndex((t) => t.id === id), "downloads");
+}
+// Songs that finish while the list is playing are played after the others.
+function queueNewDownloads() {
+  if (playingPage !== "downloads") return;
+  const known = new Set(originalQueue.map((t) => t.id));
+  const fresh = downloadedTracks().filter((t) => !known.has(t.id));
+  originalQueue.push(...fresh);
+  queue.push(...fresh);
+  if (fresh.length) keepPlaying({ list: true });
+}
+function drawDownloads() {
+  if (jobItems().length) drawRows();
+}
+function showPlayingDownload(id, slide) {
+  const at = jobItems().findIndex((o) => o.medya === id);
+  const i = at < 0 ? -1 : rows.length + at;
+  const row = $("#tablo").children[i];
+  if (!row) return;
+  const page = document.body, box = row.getBoundingClientRect();
+  const to = page.scrollTop + box.top - page.getBoundingClientRect().top - (page.clientHeight - box.height) / 2;
+  if (slide) return slideTo(to, () => $("#tablo").children[i]);
+  page.scrollTop = to;
+  pulse(row);
+}
+
+// ---------- Review list ----------
+let onizleZamanlayici = null, reviewToken = 0, matchTimer = null, matching = 0;
+function onizlemeIste() {
+  clearTimeout(onizleZamanlayici);
+  onizleZamanlayici = setTimeout(onizle, 200);
+}
+
+function newSong(song) {
+  song.start = JSON.stringify(song);
+  return song;
+}
+function setFormat(song, format) {
+  if (song.format === format) return;
+  song.satir = song.satir.replace(/\S+$/, format);
+  song.format = format;
+}
+
+// Links are opened a few at a time, because hundreds of songs can be pasted together.
+const opening = [];
+let openers = 0;
+function openPlaylist(task) {
+  const entry = { pending: true, songs: [] };
+  playlists.set(task.arama, entry);
+  opening.push([task, entry]);
+  openNext();
+}
+function openNext() {
+  while (openers < 6 && opening.length) {
+    const [task, entry] = opening.shift();
+    // The list was emptied in the meantime.
+    if (playlists.get(task.arama) !== entry) continue;
+    openers++;
+    readLink(task, entry).finally(() => {
+      openers--;
+      openNext();
+    });
+  }
+}
+const TRACK_LINK = /(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|^spotify:track:)(\w+)/;
+async function readLink(task, entry) {
+  const id = task.arama.match(TRACK_LINK)?.[1];
+  // A song of a playlist that is open already needs no page of its own.
+  const known = id && [...playlists.values()].flatMap((p) => p.songs).find((o) => o.spotify === id);
+  if (known) entry.songs = [known];
+  else
+    for (let turn = 0; turn < 2; turn++) {
+      try {
+        const d = await api("/api/open", task);
+        Object.assign(entry, d, { songs: d.songs.map(newSong), error: null });
+        break;
+      } catch (e) { entry.error = e.message; }
+      if (!id) break;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  entry.pending = false;
+  drawSoon();
+}
+let drawTimer = 0;
+function drawSoon() {
+  drawTimer ||= setTimeout(() => {
+    drawTimer = 0;
+    drawReview();
+    matchSongs();
+  }, 120);
+}
+// The Spotify playlist that is longer than its public page shows, when the rest of the
+// list are single Spotify songs. Those are its other songs.
+function longList() {
+  const others = tasks.filter((t) => !TRACK_LINK.test(t.arama));
+  const entry = others.length === 1 && others[0].playlist && playlists.get(others[0].arama);
+  return entry?.note && entry.list ? entry : null;
+}
+
+async function onizle() {
+  const token = ++reviewToken;
+  const a = ayarlar();
+  try {
+    const list = await api("/api/onizle", { metin: listText, format: a.format, isim: a.isim });
+    if (token !== reviewToken) return;
+    // A finished download makes room. One with failed songs stays, to try them again.
+    if (mod === "is" && !sonDurum?.calisiyor && allThere(jobItems())) { mod = "onizleme"; api("/api/temizle", {}).catch(() => {}); }
+    tasks = list;
+    for (const t of tasks) {
+      const entry = playlists.get(t.arama);
+      if (t.playlist && (!entry || entry.error)) openPlaylist(t);
+    }
+    drawReview();
+    clearTimeout(matchTimer);
+    matchTimer = setTimeout(matchSongs, 300);
+  } catch (e) { uyar(e.message); }
+}
+
+function drawReview() {
+  const seen = new Set();
+  const notes = [];
+  const long = longList();
+  let removed = 0;
+  rows = [];
+  const add = (song) => {
+    const key = songKey(song);
+    const id = song.spotify && song.format + " " + song.spotify;
+    if (seen.has(key) || seen.has(id)) return;
+    seen.add(key);
+    if (id) seen.add(id);
+    rows.push(song);
+  };
+  for (const t of tasks) {
+    if (!t.playlist) {
+      if (!typedSongs.has(t.arama)) typedSongs.set(t.arama, newSong(t));
+      const song = typedSongs.get(t.arama);
+      const pick = pickedVersions.get(t.arama);
+      if (pick) applyVersion(song, pick);
+      pickedVersions.delete(t.arama);
+      Object.assign(song, { format: t.format, satir: t.satir, dosya_adi: t.dosya_adi });
+      add(song);
+      continue;
+    }
+    const entry = playlists.get(t.arama);
+    if (!entry || entry.pending || entry.error) {
+      rows.push({ ...t, state: entry?.error ? "hata" : "aciliyor", mesaj: entry?.error });
+      continue;
+    }
+    if (entry.note && !(tasks.length > 1 && entry === long)) notes.push(entry.note);
+    for (const song of entry.songs) {
+      setFormat(song, t.format);
+      if (song.removed) removed++;
+      else add(song);
+    }
+  }
+  const only = long || (tasks.length === 1 && tasks[0].playlist && playlists.get(tasks[0].arama));
+  const first = only && only.songs[0]?.info;
+  if (mod !== "is") heading = only && !only.pending && !only.error
+    ? { name: only.list?.ad || first?.album, cover: only.list?.kapak || first?.cover } : {};
+  $("#restore").hidden = !removed;
+  $("#restore").textContent = "Restore " + songCount(removed);
+  drawRows();
+  $("#uyarilar").hidden = !notes.length;
+  $("#uyarilar").textContent = notes.join(" ");
+  showSummary();
+  showSaving();
+}
+// The switch says what it does with the links in the list: albums are pinned.
+function showSaving() {
+  const lists = tasks.map((t) => t.playlist && playlists.get(t.arama)?.list).filter(Boolean);
+  const albumsOnly = lists.length && lists.every((list) => list.album);
+  const save = albumsOnly ? "album" : lists.some((list) => list.album) ? "both" : "list";
+  const box = $(".playlistSwitch");
+  box.dataset.save = save;
+  $("#savePlaylist").setAttribute("aria-label", box.querySelector(`[data-for="${save}"]`).textContent);
+}
+
+// Finds the recordings while the list is being read, several at a time.
+function matchSongs() {
+  while (matching < 10) {
+    const song = rows.find((o) => !o.playlist && !o.state);
+    if (!song) return;
+    song.state = "araniyor";
+    drawSong(song);
+    matching++;
+    const start = song.start;
+    api("/api/match", { song, sansursuz: true })
+      .then((found) => {
+        // Reset or given another version while the search was running
+        if (song.state !== "araniyor" || song.start !== start) return;
+        const { video, found: other, unsure, baslik, matched } = found;
+        Object.assign(song, { video, unsure, found: other, baslik, matched });
+        song.info = found.info;
+        song.state = (video && !unsure) || song.arama.includes("://") ? "hazir" : "kontrol";
+      })
+      .catch(() => { if (song.state === "araniyor") song.state = "kontrol"; })
+      .finally(() => {
+        matching--;
+        drawSong(song);
+        showSummary();
+        matchSongs();
+      });
+  }
+}
+
+function songName(o) { return o.info?.title || o.baslik || o.arama; }
+
+function smallCover(o) {
+  const url = o.info?.cover;
+  if (url) return url.replace(/=w\d+-h\d+/, "=w120-h120");
+  return o.video ? "https://i.ytimg.com/vi/" + o.video + "/mqdefault.jpg" : "";
+}
+
+const ROW_ICONS = {
+  version: ["Choose another version", "M4 8h14l-4-4m4 4-4 4M20 16H6l4-4m-4 4 4 4"],
+  remove: ["Remove from this list", "M6 6l12 12M6 18 18 6"],
+};
+const rowStatus = (o) => o.durum || o.state || "bekliyor";
+function songRow(o, i) {
+  const review = !o.durum;
+  const status = rowStatus(o);
+  const d = o.dogrulama || {};
+  const artist = o.info?.artist || d.sanatci, album = o.info?.album || d.album;
+  const time = d.sure || o.info?.duration || o.duration;
+  const tags = { album, album_artist: d.album_artist, sanatci: artist };
+  const notes = [];
+  if (status === "hata") notes.push(`<small class="hata">${esc(o.mesaj)}</small>`);
+  if (d.sorunlar?.length) notes.push(`<small>${d.sorunlar.map(esc).join(" · ")}</small>`);
+  if (review && status === "kontrol")
+    notes.push(`<small class="check">${o.found ? `Closest match: ${esc(o.found)}` : "No match found. Choose a version."}</small>`);
+  const image = smallCover(o);
+  const tries = o.tur > 1 ? ` · try ${o.tur}` : "";
+  const buttons = review
+    ? Object.entries(ROW_ICONS).filter(([act]) => act === "remove" || !o.playlist).map(([act, [title, path]]) =>
+        `<button data-act="${act}" title="${title}" aria-label="${title}: ${esc(songName(o))}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></button>`).join("")
+    : "";
+  const playing = o.medya === queue[position]?.id && !isPaused() && !audioEl.ended;
+  const play = !review && o.medya
+    ? `<button data-done="${esc(o.medya)}" aria-label="${playing ? "Pause" : "Play"} ${esc(songName(o))}">${symbolSvg(playing ? "pause" : "play")}</button>` : "";
+  return `<span class="trackNumber">${i + 1}${play}</span><span class="art">${image ? `<img src="${esc(image)}" alt="" draggable="false" loading="lazy" onerror="this.remove()">` : ""}</span>
+    <div class="trackText"><span class="title" title="${esc(songName(o))}">${esc(songName(o))}</span><small>${o.playlist ? (status === "aciliyor" ? "Reading the songs" : "") : artistLinks(artist) || "&nbsp;"}</small>${notes.join("")}</div>
+    <span class="albumCell">${album ? (albums.has(albumKey(tags)) ? albumLink(tags) : `<span class="albumLink">${esc(album)}</span>`) : ""}</span>
+    <small class="length">${time ? clockText(time) : ""}</small>
+    <span class="statusCell"><span class="act">${buttons}</span><span class="rozet ${CALISAN.has(status) ? "calisiyor" : status}">${esc(DURUM_ADI[status] || status)}<b class="percent"></b>${tries}</span></span>`;
+}
+
+// Rows are kept by song, so covers and hover states stay still while others change.
+const rowEls = new Map();
+function paintRow(row, o, i) {
+  const status = rowStatus(o);
+  const html = songRow(o, i);
+  if (row.html !== html) row.el.innerHTML = row.html = html;
+  const current = o.medya && o.medya === queue[position]?.id;
+  row.el.className = "song line download " + status + (current ? " current" : "");
+  const color = songPlatform(o)?.color;
+  if (color) row.el.style.setProperty("--tint", color);
+  else row.el.style.removeProperty("--tint");
+  const percent = status === "indiriliyor" ? Math.round(o.yuzde) : status === "isleniyor" ? 100 : 0;
+  row.el.style.setProperty("--done", percent + "%");
+  row.el.querySelector(".percent").textContent = status === "indiriliyor" ? percent + "%" : "";
+}
+function tabloyuCiz(items) {
+  const host = $("#tablo");
+  $("#downloadHeader").hidden = !items.length;
+  $("#emptyDownloads").hidden = !!items.length;
+  const keys = new Set();
+  for (const o of items) {
+    let key = songKey(o);
+    while (keys.has(key)) key += "+";
+    keys.add(key);
+  }
+  for (const [key, row] of rowEls)
+    if (!keys.has(key)) { row.el.remove(); rowEls.delete(key); }
+  let i = 0, fresh = 0;
+  for (const key of keys) {
+    let row = rowEls.get(key);
+    if (!row) {
+      row = { el: document.createElement("div") };
+      row.el.dataset.key = key;
+      rowEls.set(key, row);
+      appear(row.el, fresh++);
+    }
+    paintRow(row, items[i], i);
+    if (host.children[i] !== row.el) host.insertBefore(row.el, host.children[i] || null);
+    i++;
+  }
+}
+function drawSong(song) {
+  const row = rowEls.get(songKey(song));
+  const i = row ? rows.indexOf(song) : -1;
+  if (i >= 0) paintRow(row, song, i);
+}
+
+$("#tablo").addEventListener("dblclick", (e) => {
+  const done = !e.target.closest("button, .artistLink") && e.target.closest(".download")?.querySelector("[data-done]");
+  if (done) playDownload(done.dataset.done);
+});
+$("#tablo").addEventListener("click", async (e) => {
+  const done = e.target.closest("[data-done]");
+  if (done) return playDownload(done.dataset.done);
+  const button = e.target.closest("[data-act]");
+  const song = button && rows[[...$("#tablo").children].indexOf(button.closest(".download"))];
+  if (!song) return;
+  if (button.dataset.act === "remove") return removeSong(song);
+  const query = song.info?.artist ? song.info.artist + " " + song.info.title : songName(song);
+  if (!(await chooseVersion(query, "", false))) return;
+  applyVersion(song, pickedVersion);
+  drawSong(song);
+  showSummary();
+});
+
+function applyVersion(song, row) {
+  Object.assign(song, { video: row.id, chosen: true, unsure: false, found: null, state: "hazir" });
+  if (row.song && !song.spotify)
+    song.info = { title: row.title, artist: row.channel, album: row.album, cover: row.cover, duration: row.duration };
+  else if (song.info) {
+    song.info.duration = row.duration || 0;
+    if (!song.spotify) Object.assign(song.info, { album: "", cover: null });
+  } else song.baslik = row.title;
+}
+
+function removeSong(song) {
+  if ([...playlists.values()].some((p) => p.songs.includes(song))) {
+    song.removed = true;
+    animateMoves(drawReview);
+    return;
+  }
+  const lines = listText.split("\n");
+  const i = lines.findIndex((line) => line.trim() === song.satir);
+  if (i >= 0) lines.splice(i, 1);
+  listText = lines.join("\n");
+  tasks = tasks.filter((t) => t.satir !== song.satir);
+  animateMoves(drawReview);
+}
+$("#restore").addEventListener("click", () => {
+  for (const t of tasks) for (const song of playlists.get(t.arama)?.songs || []) song.removed = false;
+  animateMoves(drawReview);
+  matchSongs();
+});
+
+// Everything above the list: name, cover, counts, progress and buttons.
+function showSummary() {
+  const job = mod === "is" ? sonDurum : null;
+  const running = !!sonDurum?.calisiyor;
+  const count = (list, ...names) => list.filter((o) => names.includes(o.durum ?? o.state)).length;
+  let phase = "Downloads", text = "", part = 0, failed = 0, stopped = 0;
+  if (job) {
+    const all = job.ogeler, total = all.length;
+    const there = count(all, "atlandi"), done = count(all, "tamam") + there;
+    const untagged = all.filter((o) => o.dogrulama?.durum === "uyari").length;
+    failed = count(all, "hata");
+    stopped = count(all, "iptal");
+    // Songs that are still arriving count by their percentage.
+    part = total ? all.reduce((sum, o) => sum + (["tamam", "atlandi", "hata"].includes(o.durum) || (o.durum === "iptal" && !job.durdur_istendi) ? 1
+      : o.durum === "indiriliyor" ? o.yuzde / 125 : o.durum === "isleniyor" ? 0.8 : 0), 0) / total : 0;
+    phase = job.durdur_istendi && running ? "Stopping" : running ? ASAMA_BASLIK[job.asama] || "Downloading"
+      : stopped ? "Stopped" : failed ? "Finished with errors" : "All done";
+    text = !total ? "Starting…" : [`${done} of ${songCount(total)} done`, there && `${there} already there`,
+      untagged && `${untagged} missing tags`, failed && `${failed} failed`].filter(Boolean).join(" · ");
+    $("#uyarilar").hidden = !job.uyarilar?.length;
+    $("#uyarilar").textContent = (job.uyarilar || []).join(" ");
+  }
+  if (rows.length) {
+    const songs = readySongs();
+    const finding = songs.filter((o) => !o.state || o.state === "araniyor").length;
+    const check = count(songs, "kontrol");
+    const links = rows.filter((o) => o.state === "aciliyor").length;
+    const list = links ? (links > 1 ? `Opening ${links} links…` : "Opening the link…")
+      : [(job ? songs.length + " more" : songCount(songs.length)), finding ? `finding ${finding}` : check ? `${check} to check` : songs.length && "ready"].filter(Boolean).join(" · ");
+    text = [text, list].filter(Boolean).join(" · ");
+  }
+  $("#downloadPhase").textContent = phase;
+  $("#downloadName").textContent = heading.name || "Downloads";
+  $("#ozet").textContent = text;
+  const image = coverUrl(heading.cover);
+  const art = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v12m-5-5 5 5 5-5M4 16.5v4h16v-4"/></svg>${image ? `<img src="${esc(image)}" alt="" onerror="this.remove()">` : ""}`;
+  if ($("#downloadArt").shown !== art) $("#downloadArt").innerHTML = $("#downloadArt").shown = art;
+  for (const el of [$("#genelCubuk"), $("#downloadsBtn")]) {
+    el.classList.toggle("running", running);
+    el.style.setProperty("--done", Math.round(part * 100) + "%");
+  }
+  // Songs that are still to come, on the button beside the search box.
+  const left = running ? count(sonDurum.ogeler, "bekliyor", ...CALISAN) : 0;
+  $("#downloadCount").classList.toggle("show", left > 0);
+  if (left) $("#downloadCount").textContent = left > 99 ? "99+" : left;
+  $("#downloadsBtn").title = left ? `Downloads · ${songCount(left)} left` : "Downloads";
+  const b = $("#baslat"), ready = readySongs().length;
+  b.hidden = !rows.length;
+  b.disabled = starting || !ready || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
+  b.textContent = ready ? "Download " + songCount(ready) : "Download";
+  $("#clearList").hidden = !rows.length && (running || !job);
+  $("#tekrar").hidden = running || !(failed + stopped);
+  $("#tekrar").textContent = stopped ? "Download the rest" : "Retry failed songs";
+  $("#durdur").hidden = !running;
+  $("#durdur").disabled = !!sonDurum?.durdur_istendi;
+  if (!running) $("#durdur").textContent = "Stop";
+  showPlatform();
+  showAlbumJob();
+}
+
+// Empties the songs under review. `text` is the part of the list they came from.
+function clearReview(text = listText) {
+  reviewToken++;
+  listText = listText.slice(text.length).trim();
+  tasks = [];
+  rows = [];
+  playlists.clear();
+  typedSongs.clear();
+}
+function clearList() {
+  clearReview();
+  if (!sonDurum?.calisiyor) heading = {};
+  if (mod === "is" && !sonDurum?.calisiyor) { mod = "onizleme"; api("/api/temizle", {}).catch(() => {}); }
+  drawReview();
+}
+
+// Adds songs or links to the list. Lines already in it are not repeated.
+function addLines(lines) {
+  const known = new Set(listText.split("\n"));
+  const fresh = lines.map((line) => line.trim()).filter((line) => line && !known.has(line));
+  listText = [listText, ...new Set(fresh)].filter(Boolean).join("\n");
+  return onizle();
+}
+
+// ---------- Indirme ----------
+let starting = false;
+// Album downloads and chosen versions, which skip the review list. Answers with the
+// place of each song in the download, or false.
+async function baslat(batch, album_tracks = [], versions = {}, head = {}) {
+  uyar("");
+  try { return await startJob({ metin: batch, album_tracks, ...ayarlar(), versions }, head); }
+  catch (e) { uyar(e.message); return false; }
+}
+
+// Starts a download. When one is running the songs join it.
+async function startJob(body, head = heading) {
+  const started = await api("/api/baslat", body);
+  if (sonDurum?.calisiyor && sonDurum.no === started.no) heading = {};
+  else {
+    if (sonDurum?.calisiyor) finishJob(sonDurum);
+    heading = head;
+    sonDurum = { calisiyor: true, no: started.no, ogeler: [] };
+  }
+  mod = "is";
+  showSummary();
+  anketle();
+  return started;
+}
+
+async function startSongs(songs, lists = []) {
+  if (!songs.length || starting) return false;
+  uyar("");
+  starting = true;
+  $("#baslat").disabled = true;
+  try { await startJob({ metin: "", ...ayarlar(), songs, lists }); return true; }
+  catch (e) { uyar(e.message); return false; }
+  finally { starting = false; showSummary(); }
+}
+
+async function startReviewed() {
+  const text = listText;
+  if (rows.some((o) => o.state === "aciliyor")) return;
+  const songs = readySongs();
+  const place = new Map(songs.map((song, i) => [songKey(song), i]));
+  const byId = new Map(songs.filter((o) => o.spotify).map((o) => [o.format + " " + o.spotify, songs.indexOf(o)]));
+  const placeOf = (o) => place.get(songKey(o)) ?? byId.get(o.format + " " + o.spotify);
+  const long = longList();
+  const lists = [];
+  if ($("#savePlaylist").checked)
+    for (const t of tasks) {
+      const entry = t.playlist && playlists.get(t.arama);
+      if (!entry?.list) continue;
+      const members = entry !== long ? entry.songs
+        : [...entry.songs, ...tasks.flatMap((s) => (s === t ? [] : playlists.get(s.arama)?.songs || []))];
+      const uyeler = [...new Set(members.filter((o) => !o.removed).map(placeOf).filter((i) => i != null))];
+      lists.push({ ...entry.list, uyeler });
+    }
+  if (!(await startSongs(songs, lists))) return;
+  await anketle();
+  clearReview(text);
+  // Lines that were added in the meantime are listed again.
+  if (listText) onizle();
+  drawReview();
+}
+
+// The songs of a finished download join the library, its playlists and album pages.
+function finishJob(job) {
+  const pages = takeAlbumJobs(job.no);
+  libraryScan(true).then(async () => {
+    await savePlaylists(job, true);
+    endAlbumJobs(pages, job.ogeler);
+    // Artists and albums are links once they are in the library.
+    drawDownloads();
+  });
+}
+// Finished songs also join while others are still downloading, a few seconds apart so
+// the page does not move all the time.
+let joined = { no: 0, count: 0, time: 0 };
+function joinFinished(job) {
+  const count = job.ogeler.filter((o) => o.medya).length;
+  if (joined.no !== job.no) joined = { no: job.no, count: 0, time: 0 };
+  if (count <= joined.count || performance.now() - joined.time < 2500) return;
+  // Not between pressing and releasing a song either, that click would get lost.
+  if (dragging || pressed || band?.box || !menu.hidden || rescanning || refreshing) return;
+  joined = { no: job.no, count, time: performance.now() };
+  libraryScan(true).then((ok) => {
+    if (ok) savePlaylists(job);
+    else joined.count = 0;
+  });
+}
+
+async function anketle() {
+  clearTimeout(anketZamanlayici);
+  try {
+    const d = await api("/api/durum");
+    const before = sonDurum;
+    // An answer from before the download that was just started.
+    if (before && d.no < before.no) return void setTimeout(anketle, 200);
+    sonDurum = d;
+    noteArrived();
+    if (before?.calisiyor && d.no !== before.no) finishJob(before);
+    else if (before?.calisiyor && !d.calisiyor) finishJob(d);
+    else if (d.calisiyor) joinFinished(d);
+    if (d.ogeler.length && (d.calisiyor || mod === "is")) {
+      mod = "is";
+      drawRows();
+    }
+    queueNewDownloads();
+    showSummary();
+    clearTimeout(anketZamanlayici);
+    if (d.calisiyor) anketZamanlayici = setTimeout(anketle, 700);
+  } catch (e) {
+    if (kapandi) return;
+    uyar("Vinyra is not running. Double-click it to open it again.");
+    anketZamanlayici = setTimeout(anketle, 3000);
+  }
+}
+
+// ---------- Dosya yukleme ----------
+function dosyaOku(dosya) {
+  const oku = (kodlama) => new Promise((ok, red) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = () => red(r.error);
+    r.readAsText(dosya, kodlama);
+  });
+  // Eski Not Defteri dosyalari Windows-1254 (Turkce) olabilir
+  return oku("utf-8").then((t) => (t.includes("�") ? oku("windows-1254") : t));
+}
+
+async function dosyaYuklendi(dosya) {
+  if (!dosya) return;
+  const text = await dosyaOku(dosya);
+  navigate("downloads");
+  await addLines(text.replace("\ufeff", "").split(/\r?\n/));
+}
+
+function klasoruAc() {
+  const klasor = (sonDurum && !$("#klasor").value.trim() ? sonDurum.klasor : $("#klasor").value.trim());
+  api("/api/klasor-ac", { klasor }).catch((e) => uyar(e.message));
+}
+
+// ---------- Baglantilar ----------
+// Dosya sayfanin baska yerine birakilirsa tarayici acmasin
+const fileOver = (on) => document.body.classList.toggle("fileOver", on);
+window.addEventListener("dragover", (e) => { e.preventDefault(); fileOver(e.dataTransfer.types.includes("Files")); });
+window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) fileOver(false); });
+window.addEventListener("drop", (e) => { e.preventDefault(); fileOver(false); dosyaYuklendi(e.dataTransfer.files[0]); });
+
+for (const chip of document.querySelectorAll("[data-format]")) chip.addEventListener("click", () => {
+  $("#format").value = chip.dataset.format;
+  showFormat();
+  ayarlariKaydet();
+  if (listText.trim()) onizlemeIste();
+});
+$("#qualityBtn").addEventListener("click", () => {
+  const button = $("#qualityBtn");
+  if (button.getAttribute("aria-expanded") === "true") return closeMenu();
+  const box = button.getBoundingClientRect();
+  const actions = Object.entries(QUALITIES).map(([value, label]) => [label, () => {
+    $("#sesKalite").value = value;
+    showQuality();
+    ayarlariKaydet();
+    button.focus({ preventScroll: true });
+  }]);
+  openMenu(box.left, box.bottom + 6, [actions], QUALITIES[$("#sesKalite").value]);
+  button.setAttribute("aria-expanded", "true");
+});
+for (const id of ["klasor", "savePlaylist"]) $("#" + id).addEventListener("change", ayarlariKaydet);
+$("#baslat").addEventListener("click", startReviewed);
+$("#durdur").addEventListener("click", async () => {
+  $("#durdur").disabled = true;
+  $("#durdur").textContent = "Stopping…";
+  try { await api("/api/durdur", {}); } catch (e) { uyar(e.message); }
+  anketle();
+});
+$("#clearList").addEventListener("click", clearList);
+$("#klasorAc2").addEventListener("click", klasoruAc);
+$("#tekrar").addEventListener("click", () => {
+  if (!sonDurum) return;
+  startSongs(sonDurum.ogeler.filter((o) => ["hata", "iptal"].includes(o.durum)));
+});
+// ---------- Kapatma ----------
+// Program penceresiz calisir: acik sayfa ara ara haber verir. Sayfa kapaninca
+// birkac dakika icinde program da kendiliginden kapanir.
+setInterval(() => { if (!kapandi) fetch("/api/kimlik").catch(() => {}); }, 20000);
+
+$("#kapat").addEventListener("click", async () => {
+  if (sonDurum && sonDurum.calisiyor &&
+      !confirm("A download is still running. If you quit, songs in progress will not finish.\nQuit anyway?")) return;
+  try { await api("/api/kapat", {}); } catch (_) {}
+  kapandi = true;
+  clearTimeout(anketZamanlayici);
+  document.querySelector(".kap").innerHTML = `<div class="kapandi"><div>
+
+    <h1>Vinyra has stopped</h1>
+    <div>You can close this tab. Double-click Vinyra to open it again.</div>
+  </div></div>`;
+});
+
+// ---------- Gerekli araclar ----------
+function araclariGoster(b) {
+  // Uygulama penceresinde kapatma pencerenin kendi dugmesiyle yapilir
+  $("#kapat").hidden = !!b.uygulama;
+  const y = $("#cipYtdlp"), f = $("#cipFfmpeg");
+  y.textContent = b.ytdlp ? "yt-dlp " + b.ytdlp : "yt-dlp missing";
+  y.className = "cip " + (b.ytdlp ? "ok" : "yok");
+  f.textContent = b.ffmpeg ? "FFmpeg ready" : "FFmpeg missing";
+  f.className = "cip " + (b.ffmpeg ? "ok" : "yok");
+  const eksik = [];
+  if (!b.ytdlp) eksik.push("<li><b>yt-dlp</b>: downloads songs from YouTube</li>");
+  if (!b.ffmpeg) eksik.push("<li><b>FFmpeg</b>: converts to formats such as MP3 and adds covers</li>");
+  $("#kurulum").hidden = !eksik.length;
+  $("#kurulumMetin").innerHTML = "Vinyra needs these free tools to download songs:<ul>" + eksik.join("") +
+    "</ul>Vinyra gets them from their official sources (about 145 MB) and keeps them up to date.";
+}
+
+let toolInfo = {};
+async function bilgiYukle() {
+  const b = (toolInfo = await api("/api/bilgi"));
+  araclariGoster(b);
+  return b;
+}
+
+function kurulumDurumu(metin, tur) {
+  const d = $("#kurulumDurum");
+  d.hidden = !metin;
+  d.textContent = metin || "";
+  d.className = "kurulum-durum " + (tur || "");
+  // The setup window shows it while it is open.
+  window.setupNotice?.($("#setup").open ? "" : metin, tur);
+}
+
+// ---------- First launch ----------
+// Asks where songs are saved and gets the missing tools, which go into a "tools" folder
+// there. Also opens from Downloads as long as a tool is missing.
+let setupDone = false;
+const toolsMissing = () => !toolInfo.ytdlp || !toolInfo.ffmpeg;
+function openSetup(first = false) {
+  const missing = toolsMissing();
+  $("#setupTitle").textContent = first ? "Welcome to Vinyra" : "Get the download tools";
+  $("#setupPath").value = $("#klasor").value;
+  $("#setupTools").hidden = !missing;
+  $("#setupYtdlp").hidden = !!toolInfo.ytdlp;
+  $("#setupFfmpeg").hidden = !!toolInfo.ffmpeg;
+  $("#setupBrowse").hidden = !window.ipc;
+  setupDone = false;
+  setupBusy(false);
+  setupState("");
+  $("#setupGo").textContent = missing ? "Download and start" : "Start";
+  $("#setupLater").hidden = !missing;
+  showToolsPath();
+  $("#setup").showModal();
+  $("#setupGo").focus({ preventScroll: true });
+}
+function showToolsPath() {
+  const folder = $("#setupPath").value.trim().replace(/[\\/]+$/, "");
+  $("#setupToolsPath").textContent = folder + "\\tools";
+}
+function setupState(text, kind = "", part = 0) {
+  $("#setupState").textContent = text;
+  $("#setupState").className = kind;
+  $("#setupBar").style.setProperty("--done", Math.round(part * 100) + "%");
+}
+function setupBusy(on) {
+  $("#setup").classList.toggle("busy", on);
+  for (const id of ["setupPath", "setupBrowse", "setupGo"]) $("#" + id).disabled = on;
+  $("#setupLater").textContent = on ? "Continue in background" : "Later";
+}
+async function useFolder(folder, araclar) {
+  await api("/api/kur", { klasor: folder, araclar });
+  setupDone = true;
+  const changed = $("#klasor").value !== folder;
+  $("#klasor").value = folder;
+  ayarlariKaydet();
+  if (changed || !scanned) libraryScan();
+}
+// Called once library.js has made the window.
+function prepareSetup() {
+  $("#setupPath").addEventListener("input", showToolsPath);
+  $("#setupBrowse").addEventListener("click", () => window.ipc?.postMessage("folder"));
+  $("#setupLater").addEventListener("click", () => $("#setup").close());
+  $("#setupGo").addEventListener("click", async () => {
+    const missing = toolsMissing();
+    setupBusy(true);
+    if (missing) setupState("Starting setup…", "calisiyor");
+    try { await useFolder($("#setupPath").value.trim(), missing); }
+    catch (e) {
+      setupBusy(false);
+      return setupState(e.message, "hata");
+    }
+    if (missing) watchSetup();
+    else $("#setup").close();
+  });
+  // Closed with Later or Esc: the folder still counts, and the tools can be fetched in Downloads.
+  $("#setup").addEventListener("close", async () => {
+    if (setupDone) return;
+    const standard = $("#klasor").value;
+    prefs.setupLater = true;
+    try { await useFolder($("#setupPath").value.trim(), false); }
+    catch (e) {
+      tell(e.message);
+      await useFolder(standard, false).catch(() => {});
+    }
+    storeLibrary();
+  });
+}
+async function watchSetup() {
+  let k;
+  try { k = await api("/api/kurulum"); } catch (_) { return void setTimeout(watchSetup, 2000); }
+  if (k.calisiyor) {
+    kurulumDurumu(k.mesaj, "calisiyor");
+    setupState(k.mesaj, "calisiyor", k.oran);
+    return void setTimeout(watchSetup, 600);
+  }
+  if (!k.basarili) {
+    kurulumDurumu(k.mesaj, "hata");
+    setupState(k.mesaj, "hata");
+    setupBusy(false);
+    $("#setupGo").textContent = "Try again";
+    return;
+  }
+  setupState("Tools are ready.", "", 1);
+  await bilgiYukle().catch(() => {});
+  $("#setup").close();
+  kurulumDurumu("");
+  uyar("");
+  tell("Vinyra is ready to download songs.");
+}
+
+$("#kur").addEventListener("click", () => openSetup());
+
+// ---------- Acilis ----------
+</script>
+<script src="/library.js"></script>
+<script>
+(async function ac() {
+  const first = !localStorage.getItem(AYAR_ANAHTARI);
+  prepareSetup();
+  ayarlariYukle();
+  $("#downloadsBtn").addEventListener("click", () => setTimeout(() => $("#addText").focus()));
+  // The library does not wait for the download tools, which take longer to check.
+  if (!$("#klasor").value.trim())
+    $("#klasor").value = (await api("/api/durum").catch(() => ({}))).klasor || "";
+  // On the first launch the folder is chosen before it is read.
+  if (!first) {
+    ayarlariKaydet();
+    libraryScan().then(restorePlaying);
+  }
+  anketle();
+  try {
+    await bilgiYukle();
+    // Bir onceki kurulum hala suruyorsa (sayfa yenilendiyse) ilerlemeyi goster
+    const k = await api("/api/kurulum").catch(() => ({}));
+    if (k.calisiyor) watchSetup();
+    else if (first || (toolsMissing() && !prefs.setupLater)) openSetup(first);
+  } catch (e) { uyar(e.message); }
+})();
+
+// ---------- New version ----------
+$("#updateLater").addEventListener("click", () => ($("#guncelleme").hidden = true));
+$("#updateOpen").addEventListener("click", () => {
+  $("#guncelleme").hidden = true;
+  api("/api/release", {}).catch((e) => tell(e.message));
+});
+(async function watchUpdate() {
+  let g;
+  try { g = (await api("/api/guncelleme")).guncelleme; } catch { return; }
+  if (!g.durum) return void setTimeout(watchUpdate, 2000);
+  if (g.durum !== "yeni") return;
+  $("#guncellemeMetin").textContent = `Vinyra ${g.yeni_surum} is out.`;
+  $("#guncelleme").hidden = false;
+})();
+</script>
+</body>
+</html>

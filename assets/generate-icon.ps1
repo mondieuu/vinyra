@@ -1,7 +1,7 @@
-﻿# Vinyra simgesini uretir: koyu zemin uzerinde, isiltili bir plak ve sicak tonlu etiketi.
+﻿# Vinyra simgesini uretir: mercan renkli bir album kapagi ve icinden cikan plak.
 # Her boyut 1024 px'de cizilip yumusakca kucultulur (kenarlar temiz kalsin diye).
-# Cikti: vinyra.ico (16-256 px), simge-64.rgba (pencere simgesi, ham RGBA), simge-onizleme.png
-# Kullanim:  powershell -ExecutionPolicy Bypass -File kaynaklar\simge-olustur.ps1
+# Cikti: vinyra.ico (16-256 px), icon-64.rgba (pencere simgesi, ham RGBA), icon-preview.png
+# Kullanim:  powershell -ExecutionPolicy Bypass -File assets\generate-icon.ps1
 Add-Type -AssemblyName System.Drawing
 $klasor = $PSScriptRoot
 
@@ -22,7 +22,17 @@ function Yuvarlak-Kare([single]$x, [single]$y, [single]$w, [single]$r) {
     $p.CloseFigure(); $p
 }
 
-# Ana cizim (1024 x 1024)
+# Kalinligi degisen firca izi: $q bir Bezier egrisinin dort noktasi, $r0-$r2 yaricaplar
+function Iz($g, $firca, $q, $r0, $r1, $r2, $kay) {
+    for ($i = 0; $i -le 500; $i++) {
+        $t = $i / 500; $u = 1 - $t
+        $x = $u*$u*$u*$q[0] + 3*$u*$u*$t*$q[2] + 3*$u*$t*$t*$q[4] + $t*$t*$t*$q[6]
+        $y = $u*$u*$u*$q[1] + 3*$u*$u*$t*$q[3] + 3*$u*$t*$t*$q[5] + $t*$t*$t*$q[7]
+        Daire $g $firca ($x + $kay) ($y + $kay) ($u*$u*$r0 + 2*$u*$t*$r1 + $t*$t*$r2)
+    }
+}
+
+# Ana cizim (1024 x 1024): uygulamadaki album kartlari gibi, kapagindan cikan bir plak
 function Buyuk-Simge {
     $N = 1024
     $bmp = New-Object System.Drawing.Bitmap $N, $N, ([System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -30,48 +40,47 @@ function Buyuk-Simge {
     $g.SmoothingMode = 'AntiAlias'; $g.PixelOffsetMode = 'HighQuality'; $g.CompositingQuality = 'HighQuality'
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    # 1) Zemin: gece mavisinden siyaha
-    $zemin = Yuvarlak-Kare 56 56 912 210
-    $g.FillPath((Egim (Nokta 0 56) (Nokta 0 968) (Renk 255 34 30 64) (Renk 255 8 8 14)), $zemin)
-    $g.SetClip($zemin)
-    # ust kenarda ince isik
-    $g.FillRectangle((Egim (Nokta 0 56) (Nokta 0 300) (Renk 16 255 255 255) (Renk 0 255 255 255)), 56, 56, 912, 244)
-    # plagin arkasinda sicak bir hare
-    $hare = New-Object System.Drawing.Drawing2D.GraphicsPath; $hare.AddEllipse(132, 168, 760, 760)
-    $hb = New-Object System.Drawing.Drawing2D.PathGradientBrush $hare
-    $hb.CenterColor = Renk 80 255 120 70; $hb.SurroundColors = [System.Drawing.Color[]]@((Renk 0 255 120 70))
-    $g.FillPath($hb, $hare)
-    $g.ResetClip()
-    $g.DrawPath((Kalem (Renk 34 255 255 255) 4), $zemin)
-
-    # 2) Plak
-    $cx = 512; $cy = 528; $R = 336
-    Daire $g (Firca (Renk 255 5 5 9)) $cx $cy ($R + 8)
+    # 1) Plak
+    $cx = 672; $cy = 512; $R = 342
     $plak = New-Object System.Drawing.Drawing2D.GraphicsPath; $plak.AddEllipse($cx - $R, $cy - $R, 2 * $R, 2 * $R)
-    $pb = New-Object System.Drawing.Drawing2D.PathGradientBrush $plak
-    $pb.CenterPoint = Nokta $cx $cy
-    $pb.CenterColor = Renk 255 34 34 46; $pb.SurroundColors = [System.Drawing.Color[]]@((Renk 255 13 13 19))
-    $g.FillPath($pb, $plak)
-    foreach ($r in 318, 296, 276, 254, 232, 212, 190) { Halka $g (Kalem (Renk 24 255 255 255) 3) $cx $cy $r }
-    # yansima: karsilikli iki isik dilimi
+    Daire $g (Firca (Renk 255 62 54 51)) $cx $cy $R
+    for ($r = 326; $r -gt 165; $r -= 19) { Halka $g (Kalem (Renk 42 255 255 255) 4) $cx $cy $r }
+    foreach ($r in 294, 246, 198) { Halka $g (Kalem (Renk 150 11 9 9) 7) $cx $cy $r }
+    # yansima: kenarlari yumusak, karsilikli iki isik dilimi
     $g.SetClip($plak)
-    foreach ($bas in 215, 35) {
-        $g.FillPie((Firca (Renk 30 255 255 255)), $cx - $R, $cy - $R, 2 * $R, 2 * $R, $bas, 34)
-        $g.FillPie((Firca (Renk 30 255 255 255)), $cx - $R, $cy - $R, 2 * $R, 2 * $R, $bas + 9, 14)
+    foreach ($orta in 322, 142) {
+        for ($i = 1; $i -le 12; $i++) {
+            $g.FillPie((Firca (Renk 7 255 255 255)), $cx - $R, $cy - $R, 2 * $R, 2 * $R, $orta - 2.4 * $i, 4.8 * $i)
+        }
     }
     $g.ResetClip()
-    Halka $g (Kalem (Renk 46 255 255 255) 4) $cx $cy ($R - 2)
+    # koyu gorev cubugunda da secilsin diye acik kenar
+    Halka $g (Kalem (Renk 190 255 226 216) 14) $cx $cy ($R - 7)
+    # etiket
+    Daire $g (Egim (Nokta 540 380) (Nokta 810 650) (Renk 255 255 190 172) (Renk 255 238 127 106)) $cx $cy 156
+    Halka $g (Kalem (Renk 64 39 21 19) 5) $cx $cy 130
 
-    # 3) Etiket: amber -> mercan
-    $E = 136
-    Daire $g (Firca (Renk 255 8 8 12)) $cx $cy ($E + 10)
-    Daire $g (Egim (Nokta ($cx - $E) ($cy - $E)) (Nokta ($cx + $E) ($cy + $E)) (Renk 255 255 189 89) (Renk 255 238 70 98)) $cx $cy $E
-    Halka $g (Kalem (Renk 70 90 20 30) 4) $cx $cy ($E - 34)
-    $ep = New-Object System.Drawing.Drawing2D.GraphicsPath; $ep.AddEllipse($cx - $E, $cy - $E, 2 * $E, 2 * $E)
-    $g.SetClip($ep)
-    $g.FillEllipse((Firca (Renk 46 255 255 255)), $cx - $E - 60, $cy - $E - 150, 2 * $E, 2 * $E)
+    # 2) Kapagin plaga dusen golgesi
+    $x = 12; $y = 148; $S = 728
+    $g.SetClip($plak)
+    for ($i = 1; $i -le 10; $i++) { $g.FillPath((Firca (Renk 20 0 0 0)), (Yuvarlak-Kare ($x + 4 * $i) $y $S 64)) }
     $g.ResetClip()
-    Daire $g (Firca (Renk 255 12 12 18)) $cx $cy 22   # mil deligi
+
+    # 3) Kapak: uygulamanin mercan rengi
+    $kapak = Yuvarlak-Kare $x $y $S 64
+    $g.FillPath((Egim (Nokta $x $y) (Nokta ($x + $S) ($y + $S)) (Renk 255 255 184 164) (Renk 255 232 108 88)), $kapak)
+    $g.DrawPath((Kalem (Renk 60 255 255 255) 5), (Yuvarlak-Kare ($x + 3) ($y + 3) ($S - 6) 61))
+
+    # 4) V harfi: 50'lerin tabela yazisi gibi, koyu golgeli krem bir firca izi
+    $koyu = Firca (Renk 255 39 21 19); $krem = Firca (Renk 255 255 236 214)
+    foreach ($kay in 26, 22, 18, 14, 10, 5, 0) {
+        $firca = if ($kay) { $koyu } else { $krem }
+        $ek = if ($kay) { 10 } else { 0 }   # golge ayni zamanda ince bir kenar cizgisi
+        Iz $g $firca @(140, 470, 108, 340, 216, 272, 272, 362) (20 + $ek) (28 + $ek) (52 + $ek) $kay
+        Iz $g $firca @(272, 362, 322, 450, 326, 590, 346, 700) (52 + $ek) (70 + $ek) (40 + $ek) $kay
+        Iz $g $firca @(346, 700, 446, 630, 534, 490, 534, 366) (40 + $ek) (24 + $ek) (28 + $ek) $kay
+        Iz $g $firca @(534, 366, 534, 276, 628, 290, 632, 376) (28 + $ek) (34 + $ek) (16 + $ek) $kay
+    }
 
     $g.Dispose(); $bmp
 }
@@ -112,7 +121,7 @@ for ($y = 0; $y -lt 64; $y++) { for ($x = 0; $x -lt 64; $x++) {
     $c = $b.GetPixel($x, $y); $i = ($y * 64 + $x) * 4
     $rgba[$i] = $c.R; $rgba[$i + 1] = $c.G; $rgba[$i + 2] = $c.B; $rgba[$i + 3] = $c.A
 } }
-[System.IO.File]::WriteAllBytes((Join-Path $klasor "simge-64.rgba"), $rgba); $b.Dispose()
+[System.IO.File]::WriteAllBytes((Join-Path $klasor "icon-64.rgba"), $rgba); $b.Dispose()
 
 # Arayuzde kullanilan 128 px PNG
 $b = Kucult 128; $b.Save((Join-Path $klasor "vinyra-128.png"), [System.Drawing.Imaging.ImageFormat]::Png); $b.Dispose()
@@ -126,5 +135,5 @@ foreach ($ox in 0, 380) {
     $g.DrawImage((Kucult 256), $ox + 12, 22)
     $y = 30; foreach ($n in 64, 32, 16) { $g.DrawImage((Kucult $n), $ox + 290, $y); $y += $n + 24 }
 }
-$g.Dispose(); $on.Save((Join-Path $klasor "simge-onizleme.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $on.Save((Join-Path $klasor "icon-preview.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 "Simgeler uretildi."

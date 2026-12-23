@@ -1,0 +1,4 @@
+﻿# One song or link per line. An extension picks the format: mp3 m4a opus flac wav
+tarkan kuzu kuzu mp3
+sezen aksu gidiyorum m4a
+barış manço dağlar dağlar

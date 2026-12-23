@@ -1,101 +1,75 @@
-# Vinyra'ya katkı
+# Contributing to Vinyra
 
-Bu rehber, projeye güncelleme atacak herkes için kısa bir yol haritası.
-
-## 1. Hazırlık (bir kez)
+## Set up once
 
 ```powershell
 winget install Git.Git
-winget install GitHub.cli
 winget install Rustlang.Rustup
-winget install yt-dlp.yt-dlp
-winget install Gyan.FFmpeg
-gh auth login
-gh repo clone mondieuu/vinyra
+winget install OpenJS.NodeJS
+git clone https://github.com/mondieuu/vinyra
 cd vinyra
 ```
 
-Rust için iki seçenek var:
+Rust works in two ways:
 
-- **MSVC (önerilen, GitHub Actions bunu kullanır):** Visual Studio Build Tools'ta
-  "C++ ile masaüstü geliştirme" bileşeni gerekir.
-- **GNU:** `rustup default stable-x86_64-pc-windows-gnu`. Build Tools gerektirmez.
+- **MSVC** (used by GitHub Actions): needs "Desktop development with C++" from the Visual Studio Build Tools.
+- **GNU** (no Build Tools): `rustup default stable-x86_64-pc-windows-gnu`
 
-Commit'lerde gerçek e-postanız görünmesin istiyorsanız GitHub'ın gizli adresini kullanın
-(GitHub → Settings → Emails → "Keep my email addresses private"):
+To keep your real email out of commits, use GitHub's private address (GitHub › Settings › Emails).
 
-```powershell
-git config user.email "KULLANICI_ID+KULLANICI_ADI@users.noreply.github.com"
-```
-
-## 2. Çalıştırma
+## Build and test
 
 ```powershell
-cargo build
+powershell -ExecutionPolicy Bypass -File installer\portable.ps1   # dist\Vinyra.exe
+cargo test
+npm install --no-save --no-package-lock jsdom                     # once
+node tests/library.cjs
 ```
 
-Uygulama penceresi `WebView2Loader.dll` dosyasının `vinyra.exe`'nin yanında olmasını ister.
-İlk derlemeden sonra bir kez kopyalayın:
+If antivirus software reports the file as in use, set `$env:CARGO_TARGET_DIR = "C:\rust-target"`.
+
+`Cargo.lock` keeps some packages at older versions so the GNU toolchain can build them. Do not run `cargo update` without a reason.
+
+To see the first launch again, close Vinyra and rename `%LOCALAPPDATA%\Vinyra`. Rename it back afterwards: it holds your playlists and likes.
+
+## Change something
+
+1. Get the latest state: `git pull`
+2. Make the change and run the tests.
+3. Small fixes can go straight to `main`. Use a branch and a pull request for larger ones.
+
+GitHub builds and tests every push to `main` and every pull request (**Check**).
+
+## Publish a release
+
+1. Add a section for the version to [CHANGELOG.md](CHANGELOG.md) and update [ROADMAP.md](ROADMAP.md). The section becomes the release notes.
+2. Open the exe once and download a song with it.
+3. Commit, then run:
 
 ```powershell
-Copy-Item (Get-ChildItem "$env:USERPROFILE\.cargo\registry\src\*\webview2-com-sys-*\x64\WebView2Loader.dll" | Select-Object -First 1) target\debug\
-.\target\debug\vinyra.exe
+powershell -ExecutionPolicy Bypass -File installer\publish-release.ps1 1.3.0
 ```
 
-Otomatik güncelleme yalnızca kurulum ile kurulmuş kopyalarda çalışır. Kaynaktan çalıştırdığınız
-sürüm kendini güncellemeye çalışmaz.
+The script checks the version, runs the Rust tests and pushes a commit and a `v1.3.0` tag. GitHub Actions (**Release**) then builds `Vinyra.exe` and publishes it. It is the only file of a release.
 
-## 3. Değişiklik yapma
+Use 1.3.**1** for fixes, 1.**4**.0 for new features and **2**.0.0 for changes that break something.
 
-1. Çalışmaya başlamadan önce son hâli alın: `git pull`
-2. Değişikliklerinizi yapın, sonra `cargo test` çalıştırın.
-3. Küçük düzeltmeleri doğrudan `main`'e pushlayabilirsiniz. Büyük değişiklikleri ayrı bir dalda
-   yapıp pull request açın, böylece diğer kişi göz atabilir:
+## Where things are
 
-   ```powershell
-   git switch -c yeni-ozellik
-   git commit -am "Ne yaptığınızı anlatan kısa açıklama"
-   git push -u origin yeni-ozellik
-   gh pr create --fill
-   ```
+| File | What it does |
+| --- | --- |
+| `src/index.html` | Downloads page and first-launch setup |
+| `src/library.js`, `src/library.css` | Library, player and design |
+| `src/desktop.rs`, `src/desktop/` | App window, its position and the taskbar buttons |
+| `src/server.rs` | Local server the page talks to, and running downloads |
+| `src/server/` | Library scan, tag cache, library file and backups, covers, last played song |
+| `src/downloader.rs` | Links, lists, downloads, tags and file checks |
+| `src/matcher.rs` | Choosing the right recording |
+| `src/tools.rs` | Downloading and updating yt-dlp and FFmpeg |
+| `src/updater.rs` | Looking for a new version |
+| `src/main.rs` | Start and command line |
+| `installer/portable.ps1`, `portable.rs` | Packs everything into one exe |
+| `installer/publish-release.ps1` | Publishes a release |
+| `tests/` | Interface test and source size count |
 
-Her push ve pull request'te GitHub, programın derlendiğini ve testlerin geçtiğini otomatik denetler
-(**Denetle** işi). Kırmızı çarpı görürseniz Actions sekmesinden hatayı okuyun.
-
-`Cargo.lock` bazı paketleri bilerek eski sürümde tutuyor (GNU araç zinciriyle derlenebilmesi için).
-Gerekmedikçe `cargo update` çalıştırmayın.
-
-## 4. Sürüm yayınlama
-
-Değişiklikler `main`'e girdikten sonra, **ikinizden yalnızca biri** şunu çalıştırır:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File kurulum\surum-yayinla.ps1 1.3.0
-```
-
-Betik son hâli çeker, sürümün daha önce kullanılmadığını denetler, sürümü artırıp `v1.3.0`
-etiketini pushlar. GitHub Actions birkaç dakika içinde kurulum dosyasını üretir ve Releases
-sayfasına yükler. Kullanıcıların uygulaması bir sonraki açılışta kendini günceller.
-
-Sürüm numarası:
-
-| Değişiklik                         | Örnek           |
-| ---------------------------------- | --------------- |
-| Hata düzeltmesi                    | 1.2.0 → 1.2.1   |
-| Yeni özellik                       | 1.2.1 → 1.3.0   |
-| Büyük, geriye uyumsuz değişiklik   | 1.3.0 → 2.0.0   |
-
-Sürüm yayınlanınca bütün kullanıcılara gider. Yayınlamadan önce uygulamayı bir kez açıp bir
-şarkı indirerek deneyin.
-
-## Dosyalar
-
-| Dosya                           | İçerik                                         |
-| ------------------------------- | ---------------------------------------------- |
-| `src/indirici.rs`               | Arama, indirme, etiketleme, playlist           |
-| `src/arayuz.rs`, `arayuz.html`  | Arayüz ve yerel sunucu                         |
-| `src/uygulama.rs`               | Uygulama penceresi                             |
-| `src/guncelleme.rs`             | Otomatik güncelleme                            |
-| `kurulum/vinyra.iss`            | Windows kurulum dosyası (Inno Setup)           |
-| `.github/workflows/denetle.yml` | Her push/PR'da derleme + test                  |
-| `.github/workflows/surum.yml`   | Etiket pushlanınca kurulum dosyası + sürüm      |
+Vinyra is Rust for files, network and Windows, and plain HTML, CSS and JavaScript in WebView2 for the interface. Everything ships inside the exe. Older code has Turkish names and comments; new code is in English.

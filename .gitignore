@@ -1,6 +1,8 @@
-﻿# Derleme ciktilari
+# Build output
 /target/
-/dagitim/
-/cikti/
+/dist/
+
+/previous-builds/
+/output/
 *.exe
 WebView2Loader.dll

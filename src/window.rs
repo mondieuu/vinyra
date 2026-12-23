@@ -73,7 +73,7 @@ pub fn soru(_mesaj: &str) -> bool {
 pub fn tum_agaci_kapat() -> ! {
     #[cfg(windows)]
     {
-        let _ = crate::indirici::komut("taskkill")
+        let _ = crate::downloader::komut("taskkill")
             .args(["/F", "/T", "/PID", &std::process::id().to_string()])
             .status();
     }

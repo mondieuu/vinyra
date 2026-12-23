@@ -1,0 +1,3775 @@
+/* Scaling through a plain number makes the browser redraw icons sharply on every
+   frame. Animating transform directly stretches a bitmap until it ends. */
+@property --zoom {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+:root {
+  --rail: 258px;
+  --bar: 94px;
+}
+body {
+  padding-left: var(--rail);
+  position: fixed;
+  inset: var(--top, 0px) 0 var(--bar);
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Keep room for the scrollbar so short and long pages line up. */
+  scrollbar-gutter: stable;
+}
+#library,
+#detail,
+#settingsPage,
+.kap,
+#player,
+#editor {
+  font-size: 14px;
+}
+#library {
+  position: fixed;
+  inset: var(--top, 0px) auto var(--bar) 0;
+  /* Layers: the page is at the back (0-3), then this panel (5), and the player (10) and top
+     bar (20) in front. Only an item that is held is above all of them (30). */
+  z-index: 5;
+  width: var(--rail);
+  padding: 16px;
+  background: var(--yuzey);
+  border-right: 1px solid var(--ayrac);
+  overflow: auto;
+}
+.line,
+#now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+#now {
+  flex: 0 1 auto;
+}
+#player > .line:first-of-type {
+  gap: 10px;
+}
+#library .line {
+  gap: 5px;
+}
+#library strong,
+#library h2,
+#library [data-page],
+.title {
+  flex: 1;
+  min-width: 0;
+}
+#library strong {
+  font-size: 21px;
+  padding-left: 8px;
+}
+#library h2 {
+  font-size: 15px;
+  padding-left: 8px;
+  margin: 22px 0 10px;
+}
+#library button,
+.song button,
+#player button,
+.albumLink,
+#lookup {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  padding: 7px;
+  text-align: left;
+}
+#library button:hover,
+.song:hover,
+#library .active,
+#library [aria-pressed="true"] {
+  background: var(--dolgu);
+}
+#library .active,
+#library [aria-pressed="true"],
+button.albumLink,
+#lookup,
+.current .title {
+  color: var(--vurgu);
+}
+#library > button,
+.card {
+  width: 100%;
+}
+#library small,
+#detail small,
+#settingsPage small,
+.kap small,
+#player small {
+  display: block;
+  color: var(--yazi2);
+  font-size: 12px;
+}
+#library small {
+  padding: 3px 8px;
+}
+#library .card small {
+  padding: 0;
+}
+.card span:last-child,
+.card small,
+.title,
+.title small,
+#now > div,
+#now small,
+.albumLink {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 100%;
+}
+.art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex: none;
+  width: 42px;
+  aspect-ratio: 1;
+  background: linear-gradient(135deg, #512d2c, #b25748 60%, #f4a093);
+  border-radius: 6px;
+  overflow: hidden;
+  color: #fff;
+}
+.art:before {
+  content: "";
+  width: 50%;
+  aspect-ratio: 1;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 17.5v-12l11-2v12M9.5 17.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/%3E%3C/svg%3E")
+    center/contain no-repeat;
+}
+.art img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Behind a cover there is nothing. The placeholder would shine through at the rounded
+   corners, which looks like a glow around dark covers. */
+.art:has(> img) {
+  background: none;
+}
+.art:has(> img)::before {
+  content: none;
+}
+.art.mosaic {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+  background: var(--yuzey2);
+}
+.mosaic:before {
+  display: none;
+}
+.art.mosaic img {
+  position: static;
+  min-height: 0;
+  min-width: 0;
+}
+.mosaic img:only-child {
+  grid-area: 1/1/3/3;
+}
+.mosaic img:first-child:nth-last-child(2),
+.mosaic img:first-child:nth-last-child(3) {
+  grid-row: span 2;
+}
+.mosaic img:nth-child(2):last-child {
+  grid-row: span 2;
+}
+.grid #playlists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.grid #playlists > small {
+  grid-column: 1/-1;
+}
+.grid .card {
+  display: block;
+  min-width: 0;
+}
+#library.grid .card .cardLabel {
+  display: none;
+}
+.grid .art {
+  width: 100%;
+  font-size: 23px;
+}
+#library.grid .card {
+  padding: 5px;
+}
+#library.grid .card.active .art {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:is([data-song], [data-lists]) img {
+  pointer-events: none;
+}
+#detail {
+  padding: 32px;
+  max-width: 1150px;
+  margin: auto;
+}
+.hero {
+  /* The text starts at the top of the cover and the buttons end at its bottom. */
+  align-items: stretch;
+  gap: 24px;
+  padding: 24px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--vurgu-zemin), var(--yuzey));
+  margin-bottom: 22px;
+}
+.hero .art {
+  align-self: flex-start;
+}
+.hero > div:not(#genelCubuk, #scanBar) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hero > div > * {
+  flex: none;
+  max-width: 100%;
+}
+.hero .meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hero .actions {
+  margin-top: auto;
+  padding-top: 14px;
+}
+.hero h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+/* The text takes no height of its own, so the cover alone decides it. */
+@media (min-width: 661px) {
+  #detail .hero > div {
+    contain: size;
+  }
+  #detail .hero .art {
+    min-width: 168px;
+  }
+  #detail .hero .about {
+    -webkit-line-clamp: 2;
+    margin-top: 6px;
+  }
+}
+.hero h1 {
+  font-size: clamp(24px, 3vw, 46px);
+  margin: 4px 0;
+  line-height: 1.12;
+}
+.hero .art {
+  width: 28%;
+  max-width: 220px;
+  font-size: 46px;
+  box-shadow: 0 8px 24px #0003;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  align-items: center;
+}
+.actions .ana {
+  width: auto;
+  padding: 8px 18px;
+  font-size: 14px;
+}
+.hero .albumStatus {
+  margin-top: 6px;
+}
+.song {
+  border-radius: 9px;
+  padding: 7px 10px;
+  margin-block: 2px;
+}
+.song > span:first-child {
+  width: 22px;
+  text-align: center;
+  color: var(--yazi2);
+}
+.song > .albumLink {
+  width: 26%;
+}
+button.albumLink,
+#player .albumLink,
+#lookup {
+  font-size: inherit;
+  padding: 0;
+  vertical-align: bottom;
+}
+.albumLink:hover,
+#lookup:hover {
+  text-decoration: underline;
+}
+#editor {
+  background: var(--yuzey);
+  color: inherit;
+  border: 0;
+  border-radius: 18px;
+  padding: 24px;
+  max-width: 96vw;
+}
+#editor::backdrop {
+  background: #0007;
+}
+#editor h2 {
+  margin-top: 0;
+}
+#editor button.ana {
+  display: inline-block;
+  width: auto;
+  padding: 8px;
+  font-size: 14px;
+}
+#choices {
+  max-height: 45vh;
+  overflow: auto;
+}
+#choices button {
+  display: block;
+  margin-bottom: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#player {
+  position: fixed;
+  z-index: 10;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: var(--bar);
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr) minmax(0, 1fr);
+  background: #141211;
+  color: white;
+  padding: 12px 20px;
+  gap: 20px;
+}
+#player small,
+#player button,
+.timeline {
+  color: var(--yazi2);
+}
+#player button {
+  display: grid;
+  place-items: center;
+  padding: 5px;
+}
+#player button:hover {
+  color: white;
+}
+#player .active {
+  color: var(--accent);
+}
+#player .art {
+  width: 56px;
+}
+/* The painted heart lies on the drawn one, so it can fill up and run out. */
+#like .paint {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--accent);
+  fill: currentColor;
+  visibility: hidden;
+}
+#like.active .paint {
+  visibility: visible;
+}
+/* The drawn outline stays grey until the paint covers it, then it is not needed. */
+#player #like.active svg:first-child {
+  opacity: 0;
+  transition:
+    --zoom var(--motion),
+    opacity 80ms 300ms;
+}
+#player #like.active,
+#player #like.active:hover {
+  color: var(--yazi2);
+}
+#player button:not(.artistLink, .playingTitle) {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+}
+#player button:not(.artistLink, .playingTitle):enabled:hover:not(#play) {
+  background: var(--dolgu);
+}
+#player button.active:hover {
+  color: var(--accent);
+}
+#player button:active:not(:disabled) {
+  transform: none;
+}
+#player button svg,
+.trackNumber svg,
+#collectionPlay svg,
+#library svg {
+  display: block;
+  transform-origin: center;
+  pointer-events: none;
+}
+#collectionPlay {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+/* "Play" and "Pause" take the same room, so the button and its icon stay still. */
+#collectionPlay span {
+  width: 5ch;
+  text-align: left;
+}
+#collectionPlay svg,
+.trackNumber svg {
+  width: 18px;
+  height: 18px;
+}
+@media all {
+  :root {
+    --motion: 260ms cubic-bezier(0.22, 0.65, 0.32, 1);
+  }
+  dialog button,
+  #contextMenu button,
+  #detail button,
+  #frame button,
+  #library .art,
+  #player button,
+  #collectionPlay,
+  .song,
+  #library button {
+    transition:
+      background-color var(--motion),
+      color var(--motion),
+      box-shadow var(--motion),
+      filter var(--motion),
+      opacity var(--motion);
+  }
+  #frame button svg,
+  .getTrack svg,
+  #player button svg,
+  .trackNumber svg,
+  #collectionPlay svg,
+  #library svg,
+  #searchBox svg,
+  .cardPlay svg,
+  #library .art img {
+    transform: scale(var(--zoom));
+    transform-origin: center;
+    transition:
+      --zoom var(--motion),
+      fill var(--motion);
+  }
+  #frame button:hover svg,
+  .getTrack:hover svg,
+  #player button:enabled:hover svg,
+  .trackNumber button:hover svg,
+  #searchBox button:hover svg,
+  .cardPlay:hover svg,
+  #library .line button:hover svg {
+    --zoom: 1.11;
+  }
+  #library .card:hover .art:not(.mosaic) img {
+    --zoom: 1.045;
+  }
+  #library .card:hover .art {
+    box-shadow: 0 2px 8px #0004;
+  }
+}
+.controls {
+  justify-content: center;
+  gap: 14px;
+}
+#player #play {
+  background: white;
+  border-radius: 50%;
+  color: black;
+  width: 34px;
+  height: 34px;
+}
+.one:after {
+  content: "1";
+  position: absolute;
+  font-size: 9px;
+}
+.timeline {
+  margin-top: 8px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.sound {
+  justify-content: flex-end;
+}
+#player .sound {
+  gap: 4px;
+}
+#volumeBar {
+  position: relative;
+}
+#volumeTip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 2px);
+  translate: -50% 0;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--yuzey2);
+  color: var(--yazi);
+  font-size: 12px;
+  line-height: 16px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+#volumeTip.show {
+  opacity: 1;
+}
+/* A bar whose ends are really 0% and 100%. The browser's own slider is invisible on
+   top of it and a dot wider on both sides, because its dot stops inside its ends. */
+.slide {
+  --at: 0%;
+  --played: #f4ece6;
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+}
+.slide > i {
+  position: absolute;
+  inset: 9px 0;
+  overflow: hidden;
+  border-radius: 99px;
+  background: #504a46;
+}
+.slide > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--played);
+  transform: translateX(calc(var(--at) - 100%));
+  transition: background-color var(--motion);
+}
+.slide > b {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(var(--at));
+}
+.slide > b::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  scale: 0;
+  transition: scale 180ms cubic-bezier(0.22, 0.65, 0.32, 1);
+}
+#player .slide > input {
+  appearance: none;
+  position: absolute;
+  inset: 0 -6px;
+  width: calc(100% + 12px);
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#player .slide > input::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+}
+#player .slide > input:disabled {
+  cursor: default;
+}
+.slide:is(:hover, .held):has(input:enabled),
+.keys .slide:has(input:focus-visible) {
+  --played: var(--accent);
+}
+.slide:is(:hover, .held):has(input:enabled) > b::after,
+.keys .slide:has(input:focus-visible) > b::after {
+  scale: 1;
+}
+.slide.held > b::after {
+  scale: 1.25;
+}
+
+/* The song as a sound wave while the position bar is held */
+#wave {
+  position: fixed;
+  z-index: 11;
+  /* Left and width follow the position bar, see showWave. */
+  bottom: calc(var(--bar) + 14px);
+  padding: 14px 20px 18px;
+  border-radius: 14px;
+  background: var(--yuzey);
+  box-shadow:
+    inset 0 0 0 1px var(--ayrac),
+    0 16px 44px #0009;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 10px;
+  transition:
+    opacity var(--motion),
+    translate var(--motion);
+}
+#wave.show {
+  opacity: 1;
+  translate: 0 0;
+}
+#wave > div {
+  margin-bottom: 12px;
+  color: var(--yazi2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#waveTime {
+  color: var(--yazi);
+  font-size: 20px;
+}
+#wave canvas {
+  display: block;
+  width: 100%;
+  height: 68px;
+}
+.timeline span {
+  min-width: 4ch;
+  text-align: center;
+}
+#toast {
+  position: fixed;
+  bottom: calc(var(--bar) + 12px);
+  inset-inline: 0;
+  margin-inline: auto;
+  /* The same look as the right-click menu. */
+  background: var(--yuzey);
+  color: var(--yazi);
+  border: 1px solid var(--ayrac);
+  border-radius: 14px;
+  box-shadow: 0 16px 50px #0007;
+  font-size: 14px;
+  padding: 12px 18px;
+  /* As wide as its text. Without this it could only use the right half of the window. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  overflow: clip;
+  z-index: 9;
+}
+@media (max-width: 850px) {
+  :root {
+    --rail: 210px;
+    --bar: 128px;
+  }
+  #player {
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    padding: 6px 14px;
+  }
+  #player > div:nth-of-type(2) {
+    grid-row: 2;
+    grid-column: 1/-1;
+    display: flex;
+    gap: 15px;
+  }
+  .timeline {
+    flex: 1;
+    margin: 0;
+  }
+  #player .art {
+    width: 44px;
+  }
+  #detail,
+  .hero {
+    padding: 12px;
+  }
+  .hero {
+    gap: 12px;
+  }
+  .song {
+    gap: 3px;
+  }
+}
+@media (max-width: 660px) {
+  body {
+    padding-left: 0;
+  }
+  #library {
+    position: static;
+    width: auto;
+    max-height: 34vh;
+    padding: 10px;
+  }
+  .grid #playlists {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .controls {
+    gap: 3px;
+  }
+  #player > div:nth-of-type(2) {
+    gap: 6px;
+  }
+  .song .art {
+    display: none;
+  }
+}
+
+/* Desktop window and shared spacing */
+:root {
+  --gutter: clamp(16px, 2.5vw, 36px);
+
+  scroll-padding-block: var(--top, 0px) var(--bar);
+}
+:root {
+  --top: 60px;
+}
+#frame {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--top);
+  z-index: 20;
+  display: flex;
+  user-select: none;
+  background: var(--zemin);
+}
+#frame button {
+  border-radius: 8px;
+  width: 34px;
+  height: 30px;
+  align-self: center;
+  padding: 0;
+
+  background: none;
+  display: grid;
+  place-items: center;
+  color: var(--yazi2);
+}
+#frame button:hover {
+  background: var(--yuzey2);
+  color: white;
+}
+#frame button[data-action="close"]:hover {
+  color: var(--accent);
+  background: var(--vurgu-zemin);
+}
+:is(#frame, #library) svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+  fill: none;
+  pointer-events: none;
+}
+.maximized [data-action="max"] path:first-child,
+html:not(.maximized) [data-action="max"] path:last-child,
+.maximized .edge {
+  display: none;
+}
+.edge {
+  position: fixed;
+  z-index: 25;
+}
+#library svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#library :is([data-page], [data-nav]):not(.card) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+}
+#library .active,
+#library [aria-pressed="true"] {
+  background: var(--vurgu-zemin);
+}
+#library strong {
+  font-size: 18px;
+}
+#library > .line:first-of-type,
+#library .line:has(strong) {
+  margin-bottom: 10px;
+}
+#library .line:has(h2) {
+  margin-top: 16px;
+}
+#library .line h2 {
+  margin: 0;
+}
+#library #create,
+#grid,
+#list {
+  font-size: 18px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+}
+#player {
+  border-top: 1px solid var(--ayrac);
+}
+#player .line,
+#player > div {
+  min-width: 0;
+}
+#detail,
+#settingsPage,
+.kap {
+  padding: var(--gutter);
+  max-width: 1160px;
+  margin: auto;
+}
+:is(#detail, #settingsPage, .kap) {
+  padding-top: 12px;
+}
+select {
+  background-color: var(--dolgu);
+  color: var(--yazi);
+  font: inherit;
+  font-size: 13px;
+}
+select {
+  padding: 8px 26px 8px 12px;
+  background-position: right 9px center;
+}
+select option,
+select optgroup {
+  color: var(--yazi);
+  background: var(--yuzey2);
+}
+input[type="checkbox"].anahtar {
+  width: 42px;
+  height: 24px;
+}
+input[type="checkbox"].anahtar:after {
+  width: 20px;
+  height: 20px;
+}
+input[type="checkbox"].anahtar:checked {
+  background: var(--accent);
+}
+input[type="checkbox"].anahtar:checked:after {
+  transform: translateX(18px);
+}
+.kurulum {
+  margin-top: 12px;
+}
+button.ana,
+.kurulum button {
+  background: var(--accent);
+  color: #271513;
+}
+footer .durumlar {
+  flex-wrap: wrap;
+}
+footer {
+  margin-top: 18px;
+  padding: 0;
+  line-height: 1.6;
+}
+.guncelleme {
+  margin: 0 0 16px;
+}
+@media (max-width: 660px) {
+  #library {
+    border: 0;
+    border-bottom: 1px solid var(--ayrac);
+  }
+}
+@media (min-width: 851px) and (max-width: 1110px) {
+  :root {
+    --rail: 220px;
+    --gutter: 20px;
+  }
+}
+#libraryToggle {
+  display: none;
+}
+@media (max-width: 660px) {
+  #libraryToggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 8px;
+    color: var(--yazi);
+    background: var(--yuzey);
+    border-radius: 0;
+  }
+  #libraryToggle:after {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    margin-left: auto;
+  }
+  #libraryToggle[aria-expanded="true"]:after {
+    transform: rotate(180deg);
+  }
+  #libraryToggle[aria-expanded="false"] + #library {
+    display: none;
+  }
+  #library {
+    max-height: calc(100dvh - var(--top, 0px) - var(--bar) - 45px);
+  }
+  #library strong {
+    font-size: 14px;
+  }
+}
+html {
+  overflow: hidden;
+}
+input,
+select,
+option,
+optgroup,
+textarea,
+button {
+  font-family: Consolas, monospace;
+}
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 12px;
+  background: #605650;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #96796d;
+  border-width: 3px;
+}
+#frame {
+  gap: 4px;
+  padding-right: 10px;
+}
+
+#frame button:hover {
+  filter: none;
+}
+
+#library {
+  padding-inline: 12px;
+  scrollbar-gutter: stable both-edges;
+}
+#library > button:is([data-page], [data-nav]) {
+  margin-block: 3px;
+  min-height: 40px;
+  border-radius: 10px;
+}
+
+#library #playlists {
+  margin-top: 6px;
+}
+#library .card {
+  border-radius: 9px;
+}
+#library .card.line {
+  gap: 12px;
+}
+/* Rows with the same corners and gaps as the tabs above them. */
+#library:not(.grid) #playlists {
+  display: grid;
+  gap: 4px;
+}
+#library:not(.grid) .card {
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+#library:not(.grid) .card .art {
+  width: 44px;
+  border-radius: 7px;
+}
+#library:not(.grid) .cardLabel {
+  line-height: 1.35;
+}
+#library:not(.grid) .card small {
+  margin-top: 3px;
+  line-height: 1.3;
+}
+#library button[data-page]:hover {
+  background: var(--dolgu);
+}
+#library button.active:hover {
+  background: #ff927e30;
+}
+#library button.dropTarget,
+.song.dropTarget {
+  background: var(--vurgu-zemin);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.dragSong #library [data-page="likes"],
+.dragSong #playlists .card:not([data-pin]) {
+  outline: 1px dashed #ff927e55;
+  outline-offset: -2px;
+}
+.song[data-song] {
+  user-select: none;
+  border-radius: 8px;
+}
+.song .length {
+  flex: none;
+  text-align: right;
+  min-width: 5ch;
+}
+.art img {
+  inset: 0;
+  display: block;
+}
+@media (max-width: 660px) {
+  .dragSong #libraryToggle + #library {
+    display: block;
+    position: fixed;
+    inset: var(--top, 0px) 0 auto;
+    z-index: 5;
+  }
+  .dragSong #library > :not(#playlists, [data-page="likes"]) {
+    display: none;
+  }
+  .song {
+    padding-inline: 3px;
+  }
+  .song > .albumLink {
+    max-width: 21%;
+  }
+}
+
+.song.missing > :not(.getTrack) {
+  opacity: 0.68;
+}
+.song.missing .title {
+  cursor: default;
+}
+.song.missing .albumLink {
+  color: var(--yazi2);
+}
+.song .getTrack {
+  font-size: 20px;
+  line-height: 1;
+  width: 30px;
+  text-align: center;
+  color: var(--vurgu);
+}
+.song .getTrack:hover {
+  background: var(--vurgu-zemin);
+}
+#player .sound {
+  justify-self: end;
+  width: 150px;
+  max-width: 100%;
+}
+
+body {
+  user-select: none;
+}
+input,
+textarea,
+[contenteditable="true"],
+.uyari,
+.hata,
+.kurulum-durum {
+  user-select: text;
+}
+:is(#detail, .kap) .song {
+  border: 0;
+  border-radius: 9px;
+  cursor: default;
+  gap: 12px;
+}
+.song .title,
+.song.missing .title {
+  cursor: default;
+  text-align: left;
+  padding: 4px 0;
+  line-height: 1.5;
+}
+.song .title small {
+  font-size: 12px;
+}
+.song .albumLink {
+  color: var(--yazi2);
+  font-size: 13px;
+}
+.song .trackNumber {
+  flex: none;
+  position: relative;
+  font-size: 13px;
+}
+.trackNumber button {
+  position: absolute;
+  /* As tall as the row, so the play button is easy to hit. */
+  inset: -17px -8px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity var(--motion);
+  padding: 0 !important;
+}
+:is(.song:is(.current, :hover), .keys .song:focus-within) .trackNumber:has(button) {
+  color: transparent;
+}
+:is(.song:is(.current, :hover), .keys .song:focus-within) .trackNumber button {
+  color: var(--vurgu);
+  opacity: 1;
+}
+.song button:is(.getTrack, [data-add], [data-remove]) {
+  display: grid;
+  place-items: center;
+  flex: 0 0 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--yazi2);
+  font-size: 18px;
+}
+.song .getTrack svg {
+  display: block;
+  width: 30px;
+  height: 30px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.song button:is(.getTrack, [data-add], [data-remove]):hover {
+  background: var(--vurgu-zemin);
+  color: var(--accent);
+}
+.song.missing .title {
+  color: var(--yazi2);
+}
+.song.missing .art {
+  filter: saturate(0.65);
+}
+#detail .song.missing:is(:hover, .selected) > * {
+  opacity: 1;
+}
+.song .length {
+  width: 5ch;
+  font-size: 13px;
+}
+/* The same look as the open playlist in the sidebar, with a border around it. */
+#detail .song.selected {
+  background: var(--vurgu-zemin);
+  box-shadow: inset 0 0 0 1px #ff927e99;
+}
+#detail .song.selected .title {
+  color: var(--vurgu);
+}
+#detail .song.selected:hover {
+  background: #ff927e2b;
+}
+.trackHeader {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--zemin);
+  border-bottom: 1px solid var(--ayrac);
+  height: 45px;
+  margin-bottom: 5px;
+  display: grid;
+}
+
+/* Shared geometry for the column labels and every track. */
+#detail {
+  --tracks: 28px 42px minmax(0, 1.5fr) minmax(0, 1fr) 58px 30px;
+}
+#detail.albumPage {
+  --tracks: 28px 42px minmax(0, 1fr) 58px 30px;
+}
+#detail .song,
+.kap .song,
+.columnNames {
+  display: grid;
+  grid-template-columns: var(--tracks);
+  column-gap: 12px;
+  align-items: center;
+  padding-inline: 10px;
+}
+.columnNames {
+  color: var(--yazi2);
+  font-size: 12px;
+}
+.columnNames > span:first-child,
+.song .trackNumber {
+  width: 100%;
+  text-align: center;
+  justify-self: center;
+}
+.columnNames > span:nth-child(2) {
+  grid-column: 3;
+}
+/* The whole column heading is clickable, up to the next one. */
+.columnNames > span:has(button) {
+  height: 100%;
+  width: 100%;
+}
+#detail .columnNames button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  transform: none;
+}
+#detail .columnNames button::after {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+}
+.columnNames > span:first-child button {
+  justify-content: center;
+}
+.columnNames .timeHeading button {
+  justify-content: flex-end;
+}
+.columnNames b {
+  position: relative;
+  font-weight: inherit;
+}
+#detail .columnNames button:is(:hover, .active) {
+  color: var(--vurgu);
+}
+/* The arrow sits outside the label so sorting never moves the text. */
+.columnNames svg {
+  position: absolute;
+  left: calc(100% + 3px);
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition:
+    opacity var(--motion),
+    rotate var(--motion);
+}
+.columnNames .timeHeading svg {
+  left: auto;
+  right: calc(100% + 3px);
+}
+.columnNames .active svg {
+  opacity: 1;
+}
+.columnNames .down svg {
+  rotate: 180deg;
+}
+.about {
+  margin: 8px 0 0;
+  color: var(--yazi2);
+  font-size: 13px;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.timeHeading,
+.song .length {
+  grid-column: -3;
+  text-align: right;
+  justify-self: end;
+}
+:is(#detail, .kap) .song .albumLink {
+  width: auto;
+  max-width: 100%;
+  text-align: left;
+  justify-self: start;
+  min-width: 0;
+}
+.trackText,
+.trackText small,
+.trackText .title {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  display: block;
+}
+.trackText .title {
+  padding: 0 !important;
+  line-height: 1.55;
+}
+#detail .artistLink,
+.kap .artistLink,
+#player .artistLink {
+  color: inherit;
+  display: inline;
+  padding: 0;
+  background: none;
+  line-height: inherit;
+  vertical-align: baseline;
+  font: inherit;
+}
+.artistLink {
+  cursor: pointer;
+}
+.artistLink:hover {
+  text-decoration: underline;
+}
+#library > button:is([data-page], [data-nav]) {
+  height: 40px;
+  line-height: 20px;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  justify-items: start;
+  gap: 12px;
+  /* Icons are drawn 3px inside their box, so 7px lines them up with the
+     headings and covers at 10px. */
+  padding: 0 7px;
+}
+#library > button svg {
+  display: block;
+  justify-self: center;
+  flex: none;
+}
+#library {
+  scrollbar-gutter: stable both-edges;
+  padding: 12px 4px;
+}
+#library strong,
+#library h2,
+#library small {
+  padding-left: 10px;
+}
+#library .line:has(strong) {
+  height: 32px;
+  margin-bottom: 12px;
+}
+#frame {
+  padding-inline: 8px;
+}
+#frame button {
+  width: 32px;
+  height: 32px;
+}
+#player {
+  padding-inline: 16px;
+}
+.collections {
+  margin: 22px 0;
+}
+.collections h2 {
+  font-size: 16px;
+}
+.collections > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+.collections .card {
+  min-width: 0;
+  background: var(--yuzey);
+  text-align: left;
+  color: var(--yazi);
+  padding: 12px;
+}
+.collections .card:hover {
+  background: var(--yuzey2);
+}
+.collections .card span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#contextMenu,
+#artwork,
+#confirm,
+#versions {
+  background: var(--yuzey);
+  color: var(--yazi);
+  border: 1px solid var(--ayrac);
+  border-radius: 14px;
+  box-shadow: 0 16px 50px #0007;
+}
+#contextMenu {
+  position: fixed;
+  z-index: 40;
+  min-width: 210px;
+  max-width: min(320px, 96vw);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+}
+#contextMenu button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  color: var(--yazi);
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  padding: 10px 12px;
+}
+#contextMenu button:is(:hover, :focus-visible) {
+  color: var(--vurgu);
+  background: var(--vurgu-zemin);
+  outline: none;
+}
+#artwork,
+#confirm,
+#versions {
+  width: min(510px, 94vw);
+  max-height: 90vh;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #0009;
+}
+dialog h2 {
+  margin: 0 0 18px;
+  font-size: 21px;
+}
+dialog h3 {
+  font-size: 15px;
+  margin: 20px 0 6px;
+}
+dialog small,
+#confirm p {
+  display: block;
+  color: var(--yazi2);
+  font-size: 13px;
+  margin: 6px 0;
+}
+.dialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 22px;
+}
+.dialogActions button.ana {
+  width: auto;
+  padding: 8px 16px;
+  font-size: 14px;
+}
+#versionResults {
+  display: grid;
+  gap: 6px;
+  max-height: 49vh;
+  overflow: auto;
+}
+.version {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  color: var(--yazi);
+  font-size: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+.version:hover {
+  background: var(--vurgu-zemin);
+}
+.version img {
+  width: 90px;
+  aspect-ratio: 16/9;
+  border-radius: 6px;
+  object-fit: cover;
+}
+.version small {
+  margin: 4px 0 0;
+}
+@media (max-width: 850px) {
+  #detail {
+    --tracks: 24px 36px minmax(0, 1.3fr) minmax(0, 1fr) 54px 26px;
+  }
+  #detail.albumPage {
+    --tracks: 24px 36px minmax(0, 1fr) 54px 26px;
+  }
+  #detail .song,
+  #detail .columnNames {
+    column-gap: 7px;
+    padding-inline: 5px;
+  }
+  #detail .song .art {
+    width: 36px;
+  }
+}
+@media (max-width: 700px) {
+  #detail .song .albumLink {
+    display: block;
+  }
+}
+@media (max-width: 660px) {
+  #detail {
+    --tracks: 22px 0 minmax(0, 1.4fr) minmax(0, 1fr) 54px 25px;
+  }
+  #detail.albumPage {
+    --tracks: 22px 0 minmax(0, 1fr) 54px 25px;
+  }
+  .trackText {
+    grid-column: 3;
+  }
+  #library {
+    padding: 8px;
+  }
+}
+
+dialog,
+dialog *:not(input, textarea) {
+  user-select: none;
+}
+#now > div {
+  line-height: 18px;
+}
+#now small {
+  line-height: 16px;
+  margin: 2px 0 0;
+}
+#like {
+  /* Room for the paint drops beside the song name. */
+  margin-left: 6px;
+  margin-right: 6px;
+}
+.artSources {
+  flex-wrap: wrap;
+  margin: 16px 0;
+  gap: 5px;
+}
+.artSources button {
+  padding: 8px 10px;
+}
+.artSources button[aria-pressed="true"],
+#artwork button:hover {
+  background: var(--vurgu-zemin);
+  color: var(--vurgu);
+}
+#artResults {
+  max-height: 45vh;
+  overflow: auto;
+  color: var(--yazi2);
+  font-size: 13px;
+}
+#artResults {
+  transition: opacity var(--motion);
+}
+#artResults.waiting {
+  opacity: 0.4;
+  pointer-events: none;
+}
+#versionResults,
+#artResults:has(button) {
+  align-content: start;
+}
+#artResults:has(button) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.coverChoice {
+  min-width: 0;
+  padding: 6px;
+  text-align: left;
+  order: 1000;
+}
+.coverChoice img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.coverChoice span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-top: 6px;
+}
+
+#trackRows.windowed {
+  position: relative;
+  overflow-anchor: none;
+  --row-step: 58px;
+}
+#trackRows.windowed .song {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0;
+  height: calc(var(--row-step) - 2px);
+}
+@media (max-width: 850px) {
+  #trackRows.windowed {
+    --row-step: 54px;
+  }
+}
+
+/* Header: history, home and search in the middle, window buttons on the right */
+#frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ayrac);
+}
+.frameSide,
+.frameCenter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.frameCenter {
+  gap: 8px;
+}
+#windowButtons {
+  justify-content: flex-end;
+}
+#frame .frameSide button {
+  flex: none;
+}
+#navBack svg,
+#navForward svg {
+  width: 20px;
+  height: 20px;
+}
+#frame button:disabled:hover {
+  background: none;
+  color: var(--yazi2);
+}
+#frame #homeBtn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--yuzey);
+}
+#frame #homeBtn svg,
+#searchBox svg {
+  width: 20px;
+  height: 20px;
+}
+#frame #homeBtn:hover {
+  background: var(--yuzey2);
+}
+#frame #homeBtn.active {
+  color: var(--vurgu);
+}
+#frame #homeBtn.active svg {
+  fill: currentColor;
+}
+#searchBox {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px 0 11px;
+  border-radius: 20px;
+  background: var(--yuzey);
+  color: var(--yazi2);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition:
+    background-color var(--motion),
+    box-shadow var(--motion);
+}
+#searchBox > svg {
+  flex: none;
+}
+#searchBox:hover {
+  background: var(--yuzey2);
+}
+#searchBox:focus-within {
+  background: var(--yuzey2);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#search,
+#search:focus-visible {
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+  padding: 0 6px 0 2px;
+  height: 100%;
+}
+#search::placeholder {
+  color: var(--yazi3);
+}
+#searchBox button {
+  flex: none;
+  border-radius: 50%;
+}
+#searchBox #searchClear svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Home and search */
+html {
+  background: var(--zemin);
+}
+body:has(#detail.homePage) {
+  background: linear-gradient(#ff927e1c, transparent 300px) no-repeat
+    var(--zemin);
+}
+.homePage h1 {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  margin: 0 0 16px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 20px;
+}
+.chips button {
+  border-radius: 99px;
+  padding: 6px 11px;
+  font-size: 13px;
+  color: var(--yazi);
+}
+.chips button:hover {
+  background: #ffffff1c;
+}
+.chips button[aria-pressed="true"] {
+  background: var(--accent);
+  color: #271513;
+}
+.quick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+  margin-bottom: 30px;
+}
+.quickItem {
+  position: relative;
+  min-width: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--dolgu);
+  transition: background-color var(--motion);
+}
+.quickItem:hover {
+  background: #ffffff1c;
+}
+.quickItem > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 52px 0 0;
+  background: none;
+  border-radius: 8px;
+  color: var(--yazi);
+  text-align: left;
+}
+.quickItem .art {
+  width: 56px;
+  border-radius: 0;
+}
+.quickItem span:last-child {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.shelf {
+  margin: 0 0 26px;
+}
+.shelfHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+#detail .shelfHead h2 {
+  margin: 0;
+  font-size: 19px;
+}
+/* Cards carry their own padding, so pull the row back to the page edge. */
+.shelfRow,
+.shelfGrid {
+  margin-inline: -8px;
+}
+.shelfRow {
+  display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.shelfRow::-webkit-scrollbar {
+  display: none;
+}
+.shelfRow .shelfCard {
+  flex: 0 0 clamp(140px, 16.6%, 184px);
+}
+.shelfGrid {
+  display: grid;
+  row-gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(164px, 1fr));
+}
+.shelfCard {
+  position: relative;
+  min-width: 0;
+  border-radius: 10px;
+  transition: background-color var(--motion);
+}
+.shelfCard:hover {
+  background: var(--dolgu);
+}
+.shelfOpen {
+  display: block;
+  width: 100%;
+  padding: 8px;
+  background: none;
+  color: var(--yazi);
+  text-align: left;
+  border-radius: 10px;
+}
+.shelfOpen .art {
+  width: 100%;
+  border-radius: 8px;
+}
+.round .art {
+  border-radius: 50%;
+}
+/* An album stands in front of its record, which slides out a little on hover. */
+.sleeve {
+  display: block;
+  position: relative;
+}
+.shelfOpen .sleeve .art {
+  width: 84%;
+  border-radius: 6px;
+  box-shadow: 3px 0 10px #0008;
+}
+/* Drawn as a vector, so the grooves stay smooth at every size. Only the light on
+   it turns. Turning the fine grooves would make them flicker. */
+.sleeve > i {
+  position: absolute;
+  top: 3%;
+  right: 0;
+  height: 94%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-100 -100 200 200'%3E%3Cdefs%3E%3CradialGradient id='v'%3E%3Cstop offset='.36' stop-color='%231b1716'/%3E%3Cstop offset='.7' stop-color='%2326211f'/%3E%3Cstop offset='.95' stop-color='%231a1615'/%3E%3Cstop offset='1' stop-color='%230f0d0c'/%3E%3C/radialGradient%3E%3CradialGradient id='l'%3E%3Cstop offset='0' stop-color='%23ffa894'/%3E%3Cstop offset='1' stop-color='%23ee7f6a'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle r='100' fill='url(%23v)'/%3E%3Cg fill='none' stroke='%23fff' stroke-width='.8'%3E%3Ccircle r='95.0' stroke-opacity='0.05'/%3E%3Ccircle r='93.1' stroke-opacity='0.09'/%3E%3Ccircle r='91.2' stroke-opacity='0.04'/%3E%3Ccircle r='89.3' stroke-opacity='0.07'/%3E%3Ccircle r='87.4' stroke-opacity='0.05'/%3E%3Ccircle r='85.5' stroke-opacity='0.09'/%3E%3Ccircle r='83.6' stroke-opacity='0.04'/%3E%3Ccircle r='81.7' stroke-opacity='0.07'/%3E%3Ccircle r='79.8' stroke-opacity='0.05'/%3E%3Ccircle r='77.9' stroke-opacity='0.09'/%3E%3Ccircle r='76.0' stroke-opacity='0.04'/%3E%3Ccircle r='74.1' stroke-opacity='0.07'/%3E%3Ccircle r='72.2' stroke-opacity='0.05'/%3E%3Ccircle r='70.3' stroke-opacity='0.09'/%3E%3Ccircle r='68.4' stroke-opacity='0.04'/%3E%3Ccircle r='66.5' stroke-opacity='0.07'/%3E%3Ccircle r='64.6' stroke-opacity='0.05'/%3E%3Ccircle r='62.7' stroke-opacity='0.09'/%3E%3Ccircle r='60.8' stroke-opacity='0.04'/%3E%3Ccircle r='58.9' stroke-opacity='0.07'/%3E%3Ccircle r='57.0' stroke-opacity='0.05'/%3E%3Ccircle r='55.1' stroke-opacity='0.09'/%3E%3Ccircle r='53.2' stroke-opacity='0.04'/%3E%3Ccircle r='51.3' stroke-opacity='0.07'/%3E%3Ccircle r='49.4' stroke-opacity='0.05'/%3E%3Ccircle r='47.5' stroke-opacity='0.09'/%3E%3Ccircle r='45.6' stroke-opacity='0.04'/%3E%3Ccircle r='43.7' stroke-opacity='0.07'/%3E%3Ccircle r='41.8' stroke-opacity='0.05'/%3E%3Ccircle r='39.9' stroke-opacity='0.09'/%3E%3Ccircle r='99.3' stroke-opacity='.2' stroke-width='1'/%3E%3C/g%3E%3Cg fill='none' stroke='%230b0909' stroke-opacity='.55' stroke-width='1.6'%3E%3Ccircle r='86'/%3E%3Ccircle r='72'/%3E%3Ccircle r='58'/%3E%3C/g%3E%3Ccircle r='34' fill='url(%23l)'/%3E%3Ccircle r='29' fill='none' stroke='%23271513' stroke-opacity='.25'/%3E%3Ccircle r='3.4' fill='%23171413'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+  box-shadow: 0 2px 8px #0007;
+  transition: transform 420ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+.sleeve > i::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 50deg,
+    #fff0,
+    #ffffff0d 5%,
+    #ffffff30 11%,
+    #ffffff0d 17%,
+    #fff0 23% 50%,
+    #ffffff0d 55%,
+    #ffffff30 61%,
+    #ffffff0d 67%,
+    #fff0 73%
+  );
+  transition: transform 420ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+.ready .sleeve > i,
+.ready .sleeve > i::after {
+  will-change: transform;
+}
+.shelfCard:hover .sleeve > i {
+  transform: translateX(6px);
+}
+.shelfCard:hover .sleeve > i::after {
+  transform: rotate(32deg);
+}
+/* The general button effect would redraw the whole card while the record moves. */
+.shelfOpen:hover:not(:disabled) {
+  filter: none;
+}
+/* Album, artist and playlist pages: title on the left, order on the right */
+.pageHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-bottom: 18px;
+}
+.pageHead h1 {
+  margin: 0;
+}
+.pageHead + .collections {
+  margin-top: 0;
+}
+.orderBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+:is(#detail, #picker) .orderBar button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 33px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: var(--dolgu);
+  color: var(--yazi);
+  font-size: 13px;
+  transition:
+    background-color var(--motion),
+    color var(--motion);
+}
+:is(#detail, #picker) .orderBar button:hover {
+  background: #ffffff1c;
+}
+:is(#detail, #picker) .orderBar button[aria-pressed="true"] {
+  background: var(--vurgu-zemin);
+  color: var(--vurgu);
+}
+/* The arrow always has its place, so choosing an order never moves the buttons. */
+.orderBar svg {
+  opacity: 0.35;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    rotate var(--motion),
+    opacity var(--motion);
+}
+.orderBar [aria-pressed="true"] svg {
+  opacity: 1;
+}
+.orderBar .down svg {
+  rotate: 180deg;
+}
+.shelfName,
+#detail .shelfOpen small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.shelfName {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.cardPlay {
+  position: absolute;
+  right: 14px;
+  /* The artwork is square, so its bottom edge follows the card width. */
+  top: calc(100cqw - 54px);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #271513;
+  box-shadow: 0 4px 12px #0006;
+  opacity: 0;
+}
+.shelfCard {
+  container-type: inline-size;
+}
+/* On the cover, not on the record beside it. */
+.disc .cardPlay {
+  right: calc(16cqw + 10px);
+  top: calc(84cqw - 53px);
+}
+.quickItem .cardPlay {
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+}
+#detail .cardPlay {
+  transition:
+    opacity var(--motion),
+    filter var(--motion);
+}
+:is(.shelfCard, .quickItem):hover .cardPlay,
+.keys :is(.shelfCard, .quickItem):focus-within .cardPlay,
+.cardPlay.playing {
+  opacity: 1;
+}
+.cardPlay:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.cardPlay svg {
+  display: block;
+  pointer-events: none;
+}
+.emptyPage {
+  color: var(--yazi2);
+}
+#detail .emptyAction,
+.emptyAction.ana {
+  width: auto;
+  flex: none;
+  padding: 10px 18px;
+  font-size: 14px;
+}
+/* Setup and update messages above the player */
+#toast span {
+  display: block;
+  margin-inline: auto;
+}
+#toast .leaving {
+  position: absolute;
+  top: 12px;
+  left: 18px;
+}
+#notices {
+  position: fixed;
+  z-index: 9;
+  right: 16px;
+  bottom: calc(var(--bar) + 12px);
+  display: grid;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+}
+#notices > * {
+  margin: 0;
+  border: 1px solid var(--ayrac);
+  border-radius: 14px;
+  background: var(--yuzey);
+  color: var(--yazi);
+  font-size: 14px;
+  padding: 12px 18px;
+  box-shadow: 0 16px 50px #0007;
+  white-space: normal;
+  text-align: left;
+}
+#setupNotice.calisiyor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#setupNotice.calisiyor::before {
+  content: "";
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--vurgu);
+  border-right-color: transparent;
+  animation: don 0.9s linear infinite;
+}
+#setupNotice.hata,
+#setup #setupState.hata {
+  color: var(--kirmizi);
+}
+#guncelleme button {
+  flex: none;
+  width: auto;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--dolgu);
+  color: var(--yazi);
+  font-size: 13px;
+}
+#guncelleme #updateOpen {
+  margin-left: auto;
+  background: var(--accent);
+  color: #271513;
+}
+/* The window of the first launch. */
+#setup {
+  width: min(520px, 94vw);
+  max-height: 92vh;
+  padding: 28px;
+  background: var(--yuzey);
+  color: var(--yazi);
+  border: 1px solid var(--ayrac);
+  border-radius: 14px;
+  box-shadow: 0 16px 50px #0007;
+}
+#setup > img {
+  display: block;
+  margin-bottom: 14px;
+}
+#setup h2 {
+  margin: 0;
+  font-size: 24px;
+}
+#setup h3 {
+  margin: 22px 0 10px;
+  font-size: 15px;
+}
+#setup .folderRow input {
+  flex: 1;
+  min-width: 0;
+}
+#setup small {
+  margin: 8px 0 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#setup ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--dolgu);
+  list-style: none;
+  font-size: 14px;
+  color: var(--yazi2);
+}
+#setup li b {
+  display: inline-block;
+  min-width: 72px;
+  color: var(--yazi);
+  font-weight: 500;
+}
+#setup [hidden] {
+  display: none;
+}
+/* Its place is kept, so the buttons do not move when a download starts. */
+#setupProgress {
+  min-height: 46px;
+  margin-top: 18px;
+}
+#setupBar {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(var(--accent) 0 0) 0 / var(--done) 100% no-repeat, var(--dolgu);
+  opacity: 0;
+  transition:
+    --done 600ms linear,
+    opacity var(--motion);
+}
+#setup.busy #setupBar {
+  opacity: 1;
+}
+#setupState {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--yazi2);
+}
+#setup .dialogActions {
+  margin-top: 12px;
+}
+@media (max-width: 660px) {
+  #frame {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 0 6px;
+  }
+  #frame #homeBtn,
+  #navForward {
+    display: none;
+  }
+}
+
+/* Results that load after the dialog opens, and the song list box */
+#versionResults,
+#artResults,
+#choices{
+  scrollbar-gutter: stable;
+}
+
+.rozet.hazir {
+  background: var(--yesil-zemin);
+  color: var(--yesil);
+}
+.rozet.kontrol {
+  background: var(--turuncu-zemin);
+  color: var(--turuncu);
+}
+
+/* Playlist details */
+#listEditor {
+  width: min(460px, 94vw);
+  max-height: 90vh;
+  padding: 24px;
+  background: var(--yuzey);
+  color: var(--yazi);
+  border: 1px solid var(--ayrac);
+  border-radius: 14px;
+  box-shadow: 0 16px 50px #0007;
+}
+#listEditor label {
+  display: block;
+  margin-top: 14px;
+  color: var(--yazi2);
+  font-size: 13px;
+}
+#listEditor :is(input[type="text"], textarea) {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--dolgu);
+  color: var(--yazi);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+}
+.listCover {
+  gap: 16px;
+}
+.listCover > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#pickCover {
+  flex: none;
+  width: 112px;
+  padding: 0;
+  background: none;
+  border-radius: 10px;
+}
+#pickCover .art {
+  width: 100%;
+  border-radius: 10px;
+}
+
+.versionArt {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 90px;
+}
+.versionArt.square img {
+  width: 51px;
+  aspect-ratio: 1;
+}
+
+#player .playingTitle {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#player .playingTitle:enabled:hover {
+  background: none;
+  text-decoration: underline;
+}
+#now .art {
+  cursor: pointer;
+}
+
+/* Ordering by drag: a gap marks where the item lands, the others slide aside. */
+.ordering #trackRows > .song,
+.ordering #playlists > .card {
+  transition:
+    transform var(--motion),
+    opacity var(--motion);
+}
+.ordering .dragged {
+  background: var(--dolgu) !important;
+  box-shadow: none !important;
+}
+/* Not with opacity: parts of a row fade by themselves and would blink when it is back. */
+.ordering .dragged > * {
+  visibility: hidden !important;
+}
+/* The gap for a song that comes from the player. */
+#trackRows.inserting {
+  position: relative;
+}
+#trackRows.inserting:not(:has(.song)) {
+  color: transparent;
+}
+#trackRows.inserting::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 56px;
+  border-radius: 8px;
+  background: var(--dolgu);
+  translate: 0 var(--gap);
+  transition: translate var(--motion);
+}
+/* A song that is added to another list keeps its row, only paler. */
+.ordering.copying .song.dragged {
+  opacity: 0.4;
+  background: none !important;
+}
+.ordering.copying .song.dragged > * {
+  visibility: visible !important;
+}
+.splash {
+  position: fixed;
+  z-index: 31;
+  pointer-events: none;
+}
+.splash > div,
+.splash i {
+  position: absolute;
+}
+.splash svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ordering,
+.ordering * {
+  cursor: grabbing !important;
+}
+/* The lifted row or playlist itself, under the pointer. */
+#lift {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 30;
+  pointer-events: none;
+}
+/* A held playlist is inside the panel, so the panel comes along. It covers no bar. */
+.ordering #library:has(> #lift:not(.landed)) {
+  z-index: 30;
+}
+/* Let go over a playlist: above the panel, behind the bars. */
+#lift.given {
+  z-index: 8;
+}
+/* On its way into the list it belongs to the page, behind everything around it. */
+#lift.landed {
+  z-index: 1;
+}
+#lift > * {
+  margin: 0 !important;
+  background: var(--yuzey2) !important;
+  box-shadow: 0 2px 6px #0000;
+}
+#lift .song > .art {
+  width: 42px;
+}
+#lift .trackText small {
+  display: block;
+  color: var(--yazi2);
+  font-size: 12px;
+}
+/* Added after the first frame, so the item does not slide in from elsewhere. */
+#lift > .moving {
+  transition:
+    width var(--motion),
+    translate var(--motion),
+    scale var(--motion),
+    box-shadow var(--motion);
+}
+#lift > .up {
+  scale: 1.02;
+  box-shadow: 0 14px 34px #000a !important;
+}
+/* The item stays solid in front of the other rows until it is almost in its place. Then
+   it loses its own background, so it looks like the row that takes over. */
+#lift > .landing {
+  background: #0000 !important;
+  transition:
+    width 380ms cubic-bezier(0.22, 0.8, 0.2, 1),
+    translate 380ms cubic-bezier(0.22, 0.8, 0.2, 1),
+    scale 380ms cubic-bezier(0.22, 0.8, 0.2, 1),
+    box-shadow 300ms ease-out,
+    background-color 170ms ease-in-out 210ms;
+}
+#lift > .under.under.landing,
+#lift > .landing .liftCount {
+  opacity: 0;
+  transition:
+    opacity 220ms ease-out,
+    width var(--motion),
+    translate var(--motion),
+    scale var(--motion),
+    left var(--motion),
+    top var(--motion);
+}
+#lift > .small {
+  grid-template-columns: 42px minmax(0, 1fr) !important;
+}
+#lift > .small > :not(.art, .trackText) {
+  display: none;
+}
+.ordering #playlists > .card:not(.dragged) {
+  pointer-events: none;
+}
+.dragSong.ordering #playlists > .card {
+  pointer-events: auto;
+}
+
+/* Downloads button beside the search bar, with the progress around it */
+#frame #downloadsBtn {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--yuzey);
+}
+#frame #downloadsBtn svg {
+  width: 20px;
+  height: 20px;
+}
+#frame #downloadsBtn:hover {
+  background: var(--yuzey2);
+}
+#frame #downloadsBtn:is(.active, .running) {
+  color: var(--vurgu);
+}
+@property --done {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+#downloadsBtn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent) var(--done), var(--anahtar-kapali) 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  opacity: 0;
+  pointer-events: none;
+}
+#downloadsBtn.running::after {
+  opacity: 1;
+}
+#downloadsBtn,
+#downloadsBtn::after,
+#genelCubuk,
+#scanBar,
+#download {
+  transition:
+    --done 600ms linear,
+    opacity var(--motion),
+    background-color var(--motion),
+    color var(--motion);
+}
+
+/* Downloads page. --platform is the color of the link's platform, or nothing;
+   --tint is the same but falls back to Vinyra's own color. */
+@property --platform {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --tint {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ff856f;
+}
+.kap {
+  transition:
+    --platform 600ms ease,
+    --tint 600ms ease;
+}
+.kap.branded {
+  --glow: 30%;
+}
+.kap.branded button.ana {
+  background: var(--tint);
+  color: var(--ink);
+}
+.kap.branded .chips button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--ink);
+}
+.kap.branded #addBox svg {
+  color: color-mix(in srgb, var(--tint) 75%, white);
+}
+#platformName:not(:empty) {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 11px;
+}
+#downloadHero {
+  background: radial-gradient(
+      120% 160% at 0 0,
+      color-mix(in srgb, var(--tint) var(--glow, 18%), transparent),
+      transparent 62%
+    ),
+    var(--yuzey);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--platform) 26%, transparent),
+    0 0 34px color-mix(in srgb, var(--platform) 12%, transparent);
+}
+#addBox {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 46px;
+  margin-bottom: 14px;
+  padding: 0 6px 0 14px;
+  border-radius: 23px;
+  background: var(--yuzey);
+  color: var(--yazi2);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--platform) 45%, transparent),
+    0 0 18px color-mix(in srgb, var(--platform) 16%, transparent);
+  transition: background-color var(--motion);
+}
+#addBox:is(:hover, :focus-within) {
+  background: var(--yuzey2);
+}
+#addBox:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--tint),
+    0 0 18px color-mix(in srgb, var(--platform) 24%, transparent);
+}
+#addBox svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#addText,
+#addText:focus-visible {
+  height: 100%;
+  padding: 0 6px;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+#addText::placeholder {
+  color: var(--yazi3);
+}
+#addBox button {
+  flex: none;
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 17px;
+}
+#downloadHero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+  outline: 2px dashed transparent;
+  outline-offset: -8px;
+  transition: outline-color var(--motion);
+}
+.fileOver #downloadHero {
+  outline-color: var(--accent);
+}
+:is(#downloadHero, #settingsPage) .art {
+  width: 18%;
+  max-width: 148px;
+  min-width: 84px;
+}
+:is(#downloadArt, #settingsPage .art)::before {
+  display: none;
+}
+:is(#downloadArt, #settingsPage .art) svg {
+  width: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#downloadArt img {
+  animation: showCover 400ms ease;
+}
+@keyframes showCover {
+  from {
+    opacity: 0;
+  }
+}
+:is(#downloadHero, #settingsPage) h1 {
+  font-size: clamp(24px, 2.6vw, 36px);
+}
+#ozet {
+  display: block;
+  min-height: 1.47em;
+  color: var(--yazi2);
+}
+:is(#genelCubuk, #scanBar) {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  opacity: 0;
+}
+:is(#genelCubuk, #scanBar).running {
+  opacity: 1;
+}
+:is(#genelCubuk, #scanBar) > div {
+  height: 100%;
+  width: var(--done);
+  background: var(--tint);
+}
+.formatBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.formatBar .chips {
+  margin: 0;
+}
+.formatBar .chips {
+  align-items: center;
+}
+#qualityBtn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 9px;
+}
+#qualityBtn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate var(--motion);
+}
+#qualityBtn[aria-expanded="true"] svg {
+  rotate: 180deg;
+}
+#contextMenu [aria-checked] {
+  position: relative;
+  padding-right: 38px;
+}
+#contextMenu [aria-checked="true"] {
+  color: var(--vurgu);
+}
+#contextMenu [aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  width: 5px;
+  height: 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-60%) rotate(45deg);
+}
+.playlistSwitch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+/* Both texts share one place, so the switch does not move when they change. */
+.playlistSwitch > span {
+  display: grid;
+  text-align: right;
+}
+.playlistSwitch > span > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity var(--motion),
+    translate var(--motion);
+}
+.playlistSwitch > span > [data-for] {
+  opacity: 0;
+  translate: 0 6px;
+}
+.playlistSwitch:has(:checked) > span > :first-child {
+  opacity: 0;
+  translate: 0 -6px;
+}
+.playlistSwitch[data-save="list"]:has(:checked) > span > [data-for="list"],
+.playlistSwitch[data-save="album"]:has(:checked) > span > [data-for="album"],
+.playlistSwitch[data-save="both"]:has(:checked) > span > [data-for="both"] {
+  opacity: 1;
+  translate: 0 0;
+}
+.playlistSwitch > input.anahtar:checked {
+  background: var(--tint);
+}
+.notlar {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--r);
+  background: var(--turuncu-zemin);
+  color: var(--turuncu);
+  font-size: 13px;
+}
+.kap {
+  --tracks: 28px 42px minmax(0, 1.5fr) minmax(0, 1fr) 58px 214px;
+}
+.kap .trackHeader {
+  margin-top: 14px;
+  align-items: center;
+}
+.kap .song {
+  position: relative;
+  margin-block: 2px;
+}
+.kap .song::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  bottom: 1px;
+  right: 10px;
+  height: 2px;
+  clip-path: inset(0 calc(100% - var(--done)) 0 0);
+  border-radius: 99px;
+  background: var(--tint);
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+.kap .song.download {
+  transition:
+    background-color var(--motion),
+    --done 700ms linear;
+}
+.kap .song:is(.indiriliyor, .isleniyor)::after {
+  opacity: 1;
+}
+.kap .song .hata {
+  color: var(--kirmizi);
+}
+.kap .song .check {
+  color: var(--turuncu);
+}
+.kap .song .hata,
+.kap .song .check {
+  white-space: normal;
+}
+.albumCell {
+  display: flex;
+  min-width: 0;
+}
+/* The buttons stand right beside the status, which ends at the right edge. */
+.statusCell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.statusHeading {
+  text-align: right;
+}
+.kap .song .rozet {
+  transition:
+    background-color var(--motion),
+    color var(--motion);
+}
+.percent {
+  font-weight: inherit;
+}
+.percent:empty {
+  display: none;
+}
+.rozet.hazir {
+  background: var(--yesil-zemin);
+  color: var(--yesil);
+}
+.rozet.kontrol {
+  background: var(--turuncu-zemin);
+  color: var(--turuncu);
+}
+.act {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.kap .act button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--yazi2);
+  transition:
+    background-color var(--motion),
+    color var(--motion);
+}
+.kap .act button:hover {
+  background: var(--vurgu-zemin);
+  color: var(--accent);
+}
+.act svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transform: scale(var(--zoom));
+  transition: --zoom var(--motion);
+  pointer-events: none;
+}
+.act button:hover svg {
+  --zoom: 1.11;
+}
+.emptyDownloads {
+  padding: 56px 16px;
+  color: var(--yazi2);
+  text-align: center;
+  line-height: 1.7;
+}
+.emptyDownloads b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--yazi);
+  font-size: 17px;
+}
+@media (max-width: 1000px) {
+  .kap {
+    --tracks: 24px 36px minmax(0, 1fr) 50px 200px;
+  }
+  .kap :is(.albumHeading, .albumCell) {
+    display: none;
+  }
+  .kap .song .art {
+    width: 36px;
+  }
+}
+@media (max-width: 660px) {
+  .kap {
+    --tracks: 22px 0 minmax(0, 1fr) 44px 188px;
+  }
+  .kap :is(.song, .columnNames) {
+    column-gap: 6px;
+    padding-inline: 4px;
+  }
+}
+
+/* Focus borders are only for the keyboard. See the "keys" class in library.js. */
+html:not(.keys) :focus-visible {
+  outline: none;
+}
+html:not(.keys) :is(button, select, a, input[type="checkbox"], input[type="range"], dialog, main, div):focus {
+  outline: none !important;
+}
+.keys :is(.artistLink, .title):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.song button:active:not(:disabled) {
+  transform: none;
+}
+
+/* Every button with a text has the same shape. Main buttons keep their color. */
+:is(.actions, .dialogActions, .artSources, .listCover > div, .folderRow, #editForm, #addBox, .shelfHead, .kurulum, footer)
+  > button:not(#choices *),
+footer .durumlar > button,
+#choices button,
+button.emptyAction.emptyAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  height: 33px;
+  padding: 0 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+:is(.actions, .dialogActions, .artSources, .listCover > div, .folderRow, #editForm, #addBox, .shelfHead, footer .durumlar)
+  > button:not(.ana, [aria-pressed="true"]),
+#choices button {
+  background: var(--dolgu);
+  color: var(--yazi);
+}
+:is(.actions, .dialogActions, .artSources, .listCover > div, .folderRow, #editForm, #addBox, .shelfHead, footer .durumlar)
+  > button:not(.ana, [aria-pressed="true"]):hover:enabled,
+#choices button:hover {
+  background: #ffffff1c;
+  color: var(--yazi);
+  filter: none;
+}
+.actions > button.yikici.yikici:not(#choices *),
+footer .durumlar > button.yikici.yikici:not(#choices *) {
+  color: var(--kirmizi);
+}
+/* The pin on an album page leans until the album is pinned. */
+.actions > #pin#pin[aria-pressed] {
+  width: 33px;
+  padding: 0;
+}
+#pin svg {
+  width: 17px;
+  height: 17px;
+  rotate: 40deg;
+}
+.actions > #pin#pin[aria-pressed="true"] {
+  background: var(--vurgu-zemin);
+  color: var(--accent);
+}
+#pin[aria-pressed="true"] svg {
+  rotate: 0deg;
+  fill: currentColor;
+}
+#choices button {
+  display: flex;
+  max-width: 100%;
+  height: auto;
+  min-height: 33px;
+}
+button[hidden] {
+  display: none !important;
+}
+
+/* Several songs dragged together: a deck of cards. Each card below is centered, a little
+   narrower and lower than the one above it. */
+#lift > .under {
+  --inset: 0px;
+  position: absolute;
+  top: 0;
+  left: var(--inset);
+  width: calc(var(--width) - 2 * var(--inset));
+  border-radius: 8px;
+  background: #292523 !important;
+  box-shadow:
+    inset 0 0 0 1px #ffffff12,
+    0 2px 6px #0004 !important;
+}
+#lift > .under.moving {
+  transition:
+    width var(--motion),
+    translate var(--motion),
+    scale var(--motion),
+    left var(--motion),
+    top var(--motion);
+}
+#lift > .under.spread {
+  --inset: 10px;
+  top: 7px;
+  scale: 1.02;
+}
+#lift > .under:nth-last-child(3) {
+  background: #221f1d !important;
+}
+#lift > .under.spread:nth-last-child(3) {
+  --inset: 20px;
+  top: 14px;
+}
+/* The deck throws one shadow, from its lowest card. */
+#lift > .under.spread:first-child {
+  box-shadow:
+    inset 0 0 0 1px #ffffff12,
+    0 14px 30px #0009 !important;
+}
+#lift > .under ~ .up {
+  box-shadow:
+    inset 0 0 0 1px #ffffff14,
+    0 2px 6px #0005 !important;
+}
+.liftCount {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid !important;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #271513;
+  font-size: 13px;
+}
+.gather {
+  position: fixed;
+  z-index: 1;
+  margin: 0 !important;
+  pointer-events: none;
+}
+
+/* A removed song or playlist leaves behind the ones that stay. */
+.gather.gone {
+  z-index: -1;
+}
+
+/* Find on this page */
+#finder {
+  position: fixed;
+  z-index: 19;
+  top: calc(var(--top, 0px) + 12px);
+  right: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(380px, calc(100vw - 40px));
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 22px;
+  background: var(--yuzey2);
+  color: var(--yazi2);
+  box-shadow:
+    inset 0 0 0 1px var(--ayrac),
+    0 14px 36px #0008;
+  opacity: 0;
+  translate: 0 -10px;
+  transition:
+    opacity var(--motion),
+    translate var(--motion),
+    box-shadow var(--motion);
+}
+#finder.open {
+  opacity: 1;
+  translate: 0 0;
+}
+#finder:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--accent),
+    0 14px 36px #0008;
+}
+#finder svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#findText,
+#findText:focus-visible {
+  height: 100%;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+#findCount {
+  flex: none;
+  margin-right: 4px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#finder button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--yazi2);
+  transition:
+    background-color var(--motion),
+    color var(--motion);
+}
+#finder button:hover:enabled {
+  background: #ffffff1c;
+  color: var(--yazi);
+  filter: none;
+}
+.found {
+  background: #ff927e14 !important;
+}
+.found.foundNow {
+  background: var(--vurgu-zemin) !important;
+  box-shadow: inset 0 0 0 1px var(--accent) !important;
+}
+
+/* Settings: groups of rows that are saved as soon as they change */
+.settingGroup {
+  margin-bottom: 14px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: var(--yuzey);
+}
+.settingGroup h2 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.settingGroup p {
+  max-width: 78ch;
+  margin: 10px 0 0;
+  color: var(--yazi2);
+  font-size: 13px;
+}
+.settingGroup h2 + p {
+  margin-top: 0;
+}
+.settingGroup b {
+  color: var(--yazi);
+  font-weight: 500;
+}
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+label.settingRow {
+  cursor: pointer;
+}
+#settingsPage .settingRow small {
+  margin-top: 3px;
+  font-size: 13px;
+}
+.folderRow {
+  gap: 8px;
+}
+.folderRow input {
+  height: 36px;
+  font-size: 14px;
+}
+#refresh {
+  min-width: 68px;
+}
+.keyList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 9px 24px;
+  color: var(--yazi2);
+  font-size: 13px;
+}
+.keyList span {
+  display: grid;
+  grid-template-columns: 98px 1fr;
+  align-items: center;
+}
+.keyList kbd {
+  justify-self: start;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: var(--dolgu);
+  color: var(--yazi);
+  font: 12px/1.4 Consolas, monospace;
+}
+
+/* Lines between the groups of the right-click menu, and deleting */
+#contextMenu hr {
+  height: 1px;
+  margin: 6px 10px;
+  border: 0;
+  background: var(--ayrac);
+}
+#contextMenu button.danger {
+  color: var(--kirmizi);
+}
+#contextMenu button.danger:is(:hover, :focus-visible) {
+  color: var(--kirmizi);
+  background: var(--kirmizi-zemin);
+}
+#confirm {
+  width: min(430px, 94vw);
+}
+#confirm .settingRow {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--dolgu);
+}
+#confirm .settingRow[hidden] {
+  display: none;
+}
+#confirm .settingRow b {
+  font-weight: 500;
+  font-size: 14px;
+}
+#confirm .settingRow small {
+  margin: 3px 0 0;
+}
+#detail .decade {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 32px 0 12px;
+  font-size: 26px;
+}
+#detail .shelfHead + .decade,
+#detail .pageHead + .decade {
+  margin-top: 6px;
+}
+#detail .decade small {
+  color: var(--yazi2);
+  font-size: 14px;
+  font-weight: 400;
+}
+#confirm h2 {
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.dialogActions > button.danger.danger:not(#choices *) {
+  background: var(--kirmizi);
+  color: #2b1012;
+}
+.dialogActions > button.danger.danger.danger:hover:enabled:not(#choices *) {
+  background: #ff9fa6;
+  color: #2b1012;
+}
+
+/* Menus, dialogs and messages come and go softly */
+#contextMenu:not([hidden]) {
+  animation: openMenu 200ms cubic-bezier(0.22, 0.65, 0.32, 1);
+}
+@keyframes openMenu {
+  from {
+    opacity: 0;
+    scale: 0.93;
+  }
+}
+/* Messages slide out from behind the player and back behind it. */
+#toast,
+#notices > * {
+  --away: calc(100% + 14px);
+  transition:
+    translate 440ms cubic-bezier(0.22, 0.8, 0.25, 1),
+    display 440ms allow-discrete;
+}
+/* Far enough for the upper one of two messages. */
+#notices > * {
+  --away: calc(100% + 72px);
+}
+#toast[hidden],
+#notices > [hidden] {
+  translate: 0 var(--away);
+  pointer-events: none;
+  transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0.3);
+}
+@starting-style {
+  #toast:not([hidden]),
+  #notices > :not([hidden]) {
+    translate: 0 var(--away);
+  }
+}
+dialog,
+dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion),
+    translate var(--motion),
+    scale var(--motion),
+    overlay var(--motion) allow-discrete,
+    display var(--motion) allow-discrete;
+}
+dialog {
+  translate: 0 10px;
+  scale: 0.98;
+}
+dialog[open],
+dialog[open]::backdrop {
+  opacity: 1;
+}
+dialog[open] {
+  translate: 0 0;
+  scale: 1;
+}
+@starting-style {
+  dialog[open],
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+  dialog[open] {
+    translate: 0 10px;
+    scale: 0.98;
+  }
+}
+dialog:not([open]) {
+  pointer-events: none;
+}
+html.motionOff dialog::backdrop {
+  transition: none !important;
+}
+
+/* Holding a song row */
+.song[data-song]:active {
+  background: #ffffff1a;
+}
+/* The knob only slides. When it also stretched while pressed, a quick click cut that
+   movement short and it jumped. Knob and color start and stop gently together. */
+input[type="checkbox"].anahtar {
+  transition: background-color 320ms cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+input[type="checkbox"].anahtar::after {
+  transition: transform 320ms cubic-bezier(0.45, 0.05, 0.25, 1);
+  will-change: transform;
+}
+
+/* Selecting songs with a rectangle */
+#band {
+  position: fixed;
+  z-index: 3;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: #ff927e1f;
+  pointer-events: none;
+}
+
+/* Rescanning in Settings */
+#settingsHero {
+  position: relative;
+  overflow: hidden;
+}
+#scanInfo {
+  margin-left: 6px;
+  color: var(--yazi2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity var(--motion);
+}
+#scanInfo.show {
+  opacity: 1;
+}
+/* How many songs are still to come, like the number on an app icon */
+#downloadCount {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  right: -6px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #271513;
+  box-shadow: 0 0 0 2px var(--zemin);
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 19px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  scale: 0;
+  transition: scale var(--motion);
+  pointer-events: none;
+}
+#downloadCount.show {
+  scale: 1;
+}
+#settingsHero .art svg {
+  transition: scale var(--motion);
+}
+html:not(.motionOff) #settingsHero.scanning .art svg {
+  animation: scanning 1100ms ease-in-out infinite alternate;
+}
+@keyframes scanning {
+  to {
+    scale: 1.13;
+    opacity: 0.65;
+  }
+}
+#contextMenu button:disabled {
+  color: var(--yazi3);
+  background: none;
+}
+
+/* An album that is downloading on its own page */
+.song .getTrack {
+  position: relative;
+}
+@property --part {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+/* The icon is drawn on a 24px field, 16px large in the middle of the 30px button. */
+.getTrack path {
+  transform: translate(7px, 7px) scale(0.66667);
+}
+.getTrack.getting path {
+  transform: translate(8px, 8px) scale(0.58333);
+}
+.getTrack circle {
+  opacity: 0;
+  stroke: var(--anahtar-kapali);
+  stroke-width: 2.5;
+}
+.getTrack .part {
+  stroke: var(--accent);
+  stroke-linecap: butt;
+  stroke-dasharray: calc(var(--part) * 1px) 100px;
+  transition: --part 600ms linear;
+}
+.getTrack.getting circle {
+  opacity: 1;
+}
+.getTrack.getting:hover svg {
+  --zoom: 1;
+}
+.getTrack:is(.getting, .got):disabled {
+  opacity: 1;
+}
+.song .getTrack.got {
+  color: var(--yesil);
+}
+.song .getTrack.failed {
+  color: var(--kirmizi);
+}
+#download.getting.getting {
+  opacity: 1;
+  background: linear-gradient(90deg, var(--vurgu-zemin) var(--done), transparent 0), var(--dolgu);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Add songs: a list to pick from, with a cart in the corner */
+#picker {
+  width: min(820px, 94vw);
+  height: min(720px, 88vh);
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ayrac);
+  border-radius: 18px;
+  background: var(--yuzey);
+  color: var(--yazi);
+  box-shadow: 0 16px 50px #0007;
+  font-size: 14px;
+}
+#picker[open] {
+  display: flex;
+  flex-direction: column;
+}
+#picker small {
+  margin: 0;
+}
+#picker svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pickHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 0;
+}
+.pickHead > div {
+  min-width: 0;
+}
+.pickHead h2 {
+  margin: 2px 0 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:is(#pickClose, #pickBack, .pickTake, .cartSong button) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--yazi2);
+}
+:is(#pickClose, #pickBack, .cartSong button):hover {
+  background: #ffffff1c;
+  color: var(--yazi);
+}
+.pickBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 0 24px 12px;
+}
+.pickBar .chips {
+  margin: 0;
+}
+.pickSearch {
+  display: flex;
+  align-items: center;
+  flex: 1 1 220px;
+  height: 36px;
+  padding: 0 8px 0 12px;
+  border-radius: 18px;
+  background: var(--dolgu);
+  color: var(--yazi2);
+}
+.pickSearch:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#pickText,
+#pickText:focus-visible {
+  height: 100%;
+  background: none;
+  box-shadow: none;
+  font-size: 14px;
+}
+#pickSort {
+  padding: 0 24px 10px;
+}
+#pickSort[hidden] {
+  display: none;
+}
+#picker .orderBar svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+#pickInside {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 24px 8px 20px;
+  font-size: 15px;
+}
+#pickInside[hidden] {
+  display: none;
+}
+#pickRows {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 2px 8px 96px 16px;
+  scrollbar-gutter: stable;
+}
+.pickRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+  padding: 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 58px;
+  transition: background-color var(--motion);
+}
+.pickRow:hover {
+  background: #ffffff0d;
+}
+.pickRow.picked {
+  background: var(--vurgu-zemin);
+}
+.pickRow.round .art {
+  border-radius: 50%;
+}
+#picker .pickName {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+#picker :is(.pickName, .cartSong, #cartOpen) :is(b, small) {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+:is(.pickNote, .pickValue) {
+  flex: none;
+}
+.pickValue {
+  font-variant-numeric: tabular-nums;
+}
+.pickValue:empty {
+  display: none;
+}
+#picker .pickTake {
+  background: var(--dolgu);
+  color: var(--yazi);
+}
+#picker .pickTake:hover:enabled {
+  background: var(--vurgu-zemin);
+  color: var(--vurgu);
+}
+#picker .picked .pickTake.pickTake {
+  background: var(--accent);
+  color: #271513;
+}
+.pickRow.inList {
+  cursor: default;
+}
+.pickRow.inList > :is(.art, .pickName) {
+  opacity: 0.5;
+}
+.pickEmpty {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--yazi2);
+}
+#cart {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  width: min(390px, calc(100% - 48px));
+  overflow: hidden;
+  border-radius: 18px;
+  background: #35302d;
+  box-shadow:
+    inset 0 0 0 1px var(--ayrac),
+    0 14px 40px #000a;
+  transition:
+    opacity var(--motion),
+    translate var(--motion),
+    visibility var(--motion);
+}
+#cart.empty {
+  opacity: 0;
+  translate: 0 24px;
+  visibility: hidden;
+}
+#cartSongs {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 340ms cubic-bezier(0.22, 0.65, 0.32, 1),
+    visibility 340ms;
+}
+#cart.open #cartSongs {
+  grid-template-rows: 1fr;
+  visibility: visible;
+}
+#cartSongs > div {
+  min-height: 0;
+  max-height: min(320px, 44vh);
+  overflow: auto;
+  padding: 0 8px;
+}
+.cartSong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 4px 5px 6px;
+}
+.cartSong:first-child {
+  margin-top: 8px;
+}
+.cartSong .art {
+  width: 34px;
+}
+.cartSong > span:not(.art) {
+  flex: 1;
+  min-width: 0;
+}
+.cartBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+#cartOpen {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: none;
+  color: var(--yazi);
+  text-align: left;
+}
+#cartOpen > span:not(#cartArt) {
+  flex: 1;
+  min-width: 0;
+}
+#cartOpen svg {
+  flex: none;
+  color: var(--yazi2);
+  transition: rotate var(--motion);
+}
+#cart.open #cartOpen svg {
+  rotate: 180deg;
+}
+#cartArt {
+  display: flex;
+}
+#cartArt .art {
+  width: 36px;
+  box-shadow: 0 0 0 2px #35302d;
+}
+#cartArt .art + .art {
+  margin-left: -22px;
+}
+#cartAdd {
+  flex: none;
+  display: block;
+  width: auto;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 99px;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.art.flying {
+  position: absolute;
+  z-index: 3;
+  width: 42px;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
