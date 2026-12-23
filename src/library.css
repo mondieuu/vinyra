@@ -881,11 +881,7 @@ input[type="checkbox"].anahtar:checked {
 input[type="checkbox"].anahtar:checked:after {
   transform: translateX(18px);
 }
-.kurulum {
-  margin-top: 12px;
-}
-button.ana,
-.kurulum button {
+button.ana {
   background: var(--accent);
   color: #271513;
 }
@@ -896,9 +892,6 @@ footer {
   margin-top: 18px;
   padding: 0;
   line-height: 1.6;
-}
-.guncelleme {
-  margin: 0 0 16px;
 }
 @media (max-width: 660px) {
   #library {
@@ -1107,8 +1100,7 @@ input,
 textarea,
 [contenteditable="true"],
 .uyari,
-.hata,
-.kurulum-durum {
+.hata {
   user-select: text;
 }
 :is(#detail, .kap) .song {
@@ -2083,56 +2075,53 @@ body:has(#detail.homePage) {
   position: fixed;
   z-index: 9;
   right: 16px;
-  bottom: calc(var(--bar) + 12px);
+  top: calc(var(--top) + 14px);
   display: grid;
-  gap: 8px;
-  max-width: min(420px, calc(100vw - 32px));
+  gap: 10px;
+  width: min(320px, calc(100vw - 32px));
 }
-#notices > * {
-  margin: 0;
+#notices[hidden] {
+  display: none;
+}
+#notices > .infoCard {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
   border: 1px solid var(--ayrac);
   border-radius: 14px;
   background: var(--yuzey);
+  color: var(--yazi2);
+  font-size: 13px;
+  text-align: left;
+  box-shadow: 0 16px 50px #0007;
+}
+#notices > [hidden] {
+  display: none;
+}
+#notices b {
   color: var(--yazi);
   font-size: 14px;
-  padding: 12px 18px;
-  box-shadow: 0 16px 50px #0007;
-  white-space: normal;
-  text-align: left;
+  font-weight: 500;
 }
-#setupNotice.calisiyor {
+#notices .infoCard > div {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
 }
-#setupNotice.calisiyor::before {
-  content: "";
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid var(--vurgu);
-  border-right-color: transparent;
-  animation: don 0.9s linear infinite;
+#toolCard > i {
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 99px;
+  background: linear-gradient(var(--accent) 0 0) 0 / var(--done) 100% no-repeat, var(--dolgu);
+  transition: --done 600ms linear;
 }
-#setupNotice.hata,
+#notices #toolCard:not(.failed) > div,
+#toolCard.failed > i {
+  display: none;
+}
 #setup #setupState.hata {
   color: var(--kirmizi);
-}
-#guncelleme button {
-  flex: none;
-  width: auto;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 99px;
-  background: var(--dolgu);
-  color: var(--yazi);
-  font-size: 13px;
-}
-#guncelleme #updateOpen {
-  margin-left: auto;
-  background: var(--accent);
-  color: #271513;
 }
 /* The window of the first launch. */
 #setup {
@@ -2923,7 +2912,7 @@ html:not(.keys) :is(button, select, a, input[type="checkbox"], input[type="range
 }
 
 /* Every button with a text has the same shape. Main buttons keep their color. */
-:is(.actions, .dialogActions, .artSources, .listCover > div, .folderRow, #editForm, #addBox, .shelfHead, .kurulum, footer)
+:is(.actions, .dialogActions, .artSources, .listCover > div, .folderRow, #editForm, #addBox, .shelfHead, #notices .infoCard > div, footer)
   > button:not(#choices *),
 footer .durumlar > button,
 #choices button,
@@ -3280,26 +3269,34 @@ label.settingRow {
   }
 }
 /* Messages slide out from behind the player and back behind it. */
-#toast,
 #notices > * {
+  transition:
+    translate 440ms cubic-bezier(0.22, 0.8, 0.25, 1),
+    display 440ms allow-discrete;
+}
+/* Cards come in from the right edge. */
+#notices > [hidden] {
+  translate: calc(100% + 24px) 0;
+  pointer-events: none;
+}
+@starting-style {
+  #notices > :not([hidden]) {
+    translate: calc(100% + 24px) 0;
+  }
+}
+#toast {
   --away: calc(100% + 14px);
   transition:
     translate 440ms cubic-bezier(0.22, 0.8, 0.25, 1),
     display 440ms allow-discrete;
 }
-/* Far enough for the upper one of two messages. */
-#notices > * {
-  --away: calc(100% + 72px);
-}
-#toast[hidden],
-#notices > [hidden] {
+#toast[hidden] {
   translate: 0 var(--away);
   pointer-events: none;
   transition-timing-function: cubic-bezier(0.5, 0, 0.75, 0.3);
 }
 @starting-style {
-  #toast:not([hidden]),
-  #notices > :not([hidden]) {
+  #toast:not([hidden]) {
     translate: 0 var(--away);
   }
 }

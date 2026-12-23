@@ -106,32 +106,18 @@
   .kapandi h1 { margin: 18px 0 6px; }
   .kapandi .simge { margin: 0 auto; }
   .surum { font-size: 13px; font-weight: 500; color: var(--yazi2); letter-spacing: 0; vertical-align: middle; }
-  .guncelleme { display: flex; align-items: center; gap: 10px; margin: 18px 0 0; padding: 12px 16px;
-    border-radius: var(--r-buyuk); background: var(--vurgu-zemin); color: var(--yazi); font-size: 15px; }
-  .guncelleme.hata { background: var(--turuncu-zemin); }
   .donen { width: 16px; height: 16px; flex: none; border-radius: 50%; border: 2px solid var(--vurgu); border-right-color: transparent;
     animation: don 0.9s linear infinite; }
   @keyframes don { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .donen { animation-duration: 3s; } }
-  .kurulum { margin-top: 22px; padding: 16px; border-radius: var(--r-buyuk); background: var(--yuzey);
-    box-shadow: var(--golge); border-left: 4px solid var(--turuncu); }
-  .kurulum-baslik { font-weight: 600; margin-bottom: 4px; }
-  .kurulum-metin { font-size: 13.5px; color: var(--yazi2); }
-  .kurulum-metin ul { margin: 6px 0; padding-left: 20px; color: var(--yazi); }
-  .kurulum-durum { margin: 10px 0 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
-  .kurulum-durum.calisiyor::before { content: ""; width: 12px; height: 12px; border-radius: 50%; flex: none;
-    border: 2px solid var(--vurgu); border-right-color: transparent; animation: don .8s linear infinite; }
-  .kurulum-durum.hata { color: var(--kirmizi); }
-  .kurulum button { margin-top: 12px; background: var(--vurgu); color: #fff; }
   .gizli-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 <link rel="stylesheet" href="/library.css">
 </head>
 <body>
-<div class="guncelleme" id="guncelleme" role="status" aria-live="polite" hidden>
-  <span id="guncellemeMetin"></span>
-  <button type="button" id="updateOpen">Open page</button>
-  <button type="button" id="updateLater">Not now</button>
+<div class="infoCard" id="guncelleme" role="status" aria-live="polite" hidden>
+  <b>Update available</b><span id="guncellemeMetin"></span>
+  <div><button type="button" id="updateLater">Not now</button><button type="button" class="ana" id="updateOpen">Get it</button></div>
 </div>
 <div class="kap" hidden>
   <section class="hero line" id="downloadHero">
@@ -170,12 +156,6 @@
     </div>
   </div>
 
-  <div class="kurulum" id="kurulum" hidden role="region" aria-labelledby="kurulumBaslik">
-    <div class="kurulum-baslik" id="kurulumBaslik">Download tools are missing</div>
-    <div class="kurulum-metin" id="kurulumMetin"></div>
-    <div class="kurulum-durum" id="kurulumDurum" aria-live="polite" hidden></div>
-    <button id="kur">Get the tools</button>
-  </div>
   <div class="uyari" id="uyari" role="alert"></div>
   <div class="notlar" id="uyarilar" hidden></div>
 
@@ -454,6 +434,9 @@ async function readLink(task, entry) {
   // A song of a playlist that is open already needs no page of its own.
   const known = id && [...playlists.values()].flatMap((p) => p.songs).find((o) => o.spotify === id);
   if (known) entry.songs = [known];
+  // Only yt-dlp can open these. Spotify links do not need it.
+  else if (platformOf(task.arama)?.name !== "Spotify" && !(await toolsReady()))
+    entry.error = "The download tools are needed to open this link.";
   else
     for (let turn = 0; turn < 2; turn++) {
       try {
@@ -772,8 +755,8 @@ function showSummary() {
   $("#downloadsBtn").title = left ? `Downloads · ${songCount(left)} left` : "Downloads";
   const b = $("#baslat"), ready = readySongs().length;
   b.hidden = !rows.length;
-  b.disabled = starting || !ready || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
-  b.textContent = ready ? "Download " + songCount(ready) : "Download";
+  b.disabled = !!toolWaiters.length || starting || !ready || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
+  b.textContent = toolWaiters.length ? "Waiting for the tools…" : ready ? "Download " + songCount(ready) : "Download";
   $("#clearList").hidden = !rows.length && (running || !job);
   $("#tekrar").hidden = running || !(failed + stopped);
   $("#tekrar").textContent = stopped ? "Download the rest" : "Retry failed songs";
@@ -814,6 +797,7 @@ let starting = false;
 // place of each song in the download, or false.
 async function baslat(batch, album_tracks = [], versions = {}, head = {}) {
   uyar("");
+  if (!(await toolsReady())) { uyar("The songs were not downloaded, because the download tools are missing."); return false; }
   try { return await startJob({ metin: batch, album_tracks, ...ayarlar(), versions }, head); }
   catch (e) { uyar(e.message); return false; }
 }
@@ -844,6 +828,8 @@ async function startSongs(songs, lists = []) {
 }
 
 async function startReviewed() {
+  // Songs that are added while the tools are on their way come along.
+  if (toolWaiters.length || !(await toolsReady())) return;
   const text = listText;
   if (rows.some((o) => o.state === "aciliyor")) return;
   const songs = readySongs();
@@ -1009,16 +995,12 @@ function araclariGoster(b) {
   // Uygulama penceresinde kapatma pencerenin kendi dugmesiyle yapilir
   $("#kapat").hidden = !!b.uygulama;
   const y = $("#cipYtdlp"), f = $("#cipFfmpeg");
-  y.textContent = b.ytdlp ? "yt-dlp " + b.ytdlp : "yt-dlp missing";
-  y.className = "cip " + (b.ytdlp ? "ok" : "yok");
-  f.textContent = b.ffmpeg ? "FFmpeg ready" : "FFmpeg missing";
-  f.className = "cip " + (b.ffmpeg ? "ok" : "yok");
-  const eksik = [];
-  if (!b.ytdlp) eksik.push("<li><b>yt-dlp</b>: downloads songs from YouTube</li>");
-  if (!b.ffmpeg) eksik.push("<li><b>FFmpeg</b>: converts to formats such as MP3 and adds covers</li>");
-  $("#kurulum").hidden = !eksik.length;
-  $("#kurulumMetin").innerHTML = "Vinyra needs these free tools to download songs:<ul>" + eksik.join("") +
-    "</ul>Vinyra gets them from their official sources (about 145 MB) and keeps them up to date.";
+  y.hidden = !b.ytdlp;
+  y.textContent = "yt-dlp " + b.ytdlp;
+  y.className = "cip ok";
+  f.hidden = !b.ffmpeg;
+  f.textContent = "FFmpeg ready";
+  f.className = "cip ok";
 }
 
 let toolInfo = {};
@@ -1028,18 +1010,41 @@ async function bilgiYukle() {
   return b;
 }
 
-function kurulumDurumu(metin, tur) {
-  const d = $("#kurulumDurum");
-  d.hidden = !metin;
-  d.textContent = metin || "";
-  d.className = "kurulum-durum " + (tur || "");
-  // The setup window shows it while it is open.
-  window.setupNotice?.($("#setup").open ? "" : metin, tur);
+// The card on Downloads that follows the tools while the setup window is closed.
+function toolCard(text, failed = false, part = 0) {
+  const card = $("#toolCard");
+  card.hidden = !text || $("#setup").open;
+  if (!text) return;
+  card.classList.toggle("failed", failed);
+  card.querySelector("b").textContent = failed ? "The tools could not be downloaded" : "Getting the download tools";
+  card.querySelector("span").textContent = failed ? text : toolWaiters.length ? "Your songs start right after this." : "You can already add songs.";
+  card.style.setProperty("--done", Math.round(part * 100) + "%");
+}
+// Waits until songs can be downloaded. Answers false when the tools were not fetched.
+const toolWaiters = [];
+async function toolsReady() {
+  if (!("ytdlp" in toolInfo)) await bilgiYukle().catch(() => {});
+  if (!toolsMissing()) return true;
+  const k = await api("/api/kurulum").catch(() => ({}));
+  if (!k.calisiyor) {
+    // They may have arrived in the meantime.
+    await bilgiYukle().catch(() => {});
+    if (!toolsMissing()) return true;
+    if (!$("#setup").open) openSetup();
+  }
+  return new Promise((resolve) => {
+    toolWaiters.push(resolve);
+    showSummary();
+  });
+}
+function answerWaiters(ready) {
+  for (const resolve of toolWaiters.splice(0)) resolve(ready);
+  showSummary();
 }
 
 // ---------- First launch ----------
 // Asks where songs are saved and gets the missing tools, which go into a "tools" folder
-// there. Also opens from Downloads as long as a tool is missing.
+// there. Also opens when a download is started and a tool is missing.
 let setupDone = false;
 const toolsMissing = () => !toolInfo.ytdlp || !toolInfo.ffmpeg;
 function openSetup(first = false) {
@@ -1051,6 +1056,7 @@ function openSetup(first = false) {
   $("#setupFfmpeg").hidden = !!toolInfo.ffmpeg;
   $("#setupBrowse").hidden = !window.ipc;
   setupDone = false;
+  $("#toolCard").hidden = true;
   setupBusy(false);
   setupState("");
   $("#setupGo").textContent = missing ? "Download and start" : "Start";
@@ -1083,6 +1089,7 @@ async function useFolder(folder, araclar) {
 }
 // Called once library.js has made the window.
 function prepareSetup() {
+  $("#toolRetry").addEventListener("click", () => openSetup());
   $("#setupPath").addEventListener("input", showToolsPath);
   $("#setupBrowse").addEventListener("click", () => window.ipc?.postMessage("folder"));
   $("#setupLater").addEventListener("click", () => $("#setup").close());
@@ -1101,6 +1108,7 @@ function prepareSetup() {
   // Closed with Later or Esc: the folder still counts, and the tools can be fetched in Downloads.
   $("#setup").addEventListener("close", async () => {
     if (setupDone) return;
+    answerWaiters(false);
     const standard = $("#klasor").value;
     prefs.setupLater = true;
     try { await useFolder($("#setupPath").value.trim(), false); }
@@ -1115,12 +1123,13 @@ async function watchSetup() {
   let k;
   try { k = await api("/api/kurulum"); } catch (_) { return void setTimeout(watchSetup, 2000); }
   if (k.calisiyor) {
-    kurulumDurumu(k.mesaj, "calisiyor");
+    toolCard(k.mesaj, false, k.oran);
     setupState(k.mesaj, "calisiyor", k.oran);
     return void setTimeout(watchSetup, 600);
   }
   if (!k.basarili) {
-    kurulumDurumu(k.mesaj, "hata");
+    toolCard(k.mesaj, true);
+    answerWaiters(false);
     setupState(k.mesaj, "hata");
     setupBusy(false);
     $("#setupGo").textContent = "Try again";
@@ -1129,12 +1138,12 @@ async function watchSetup() {
   setupState("Tools are ready.", "", 1);
   await bilgiYukle().catch(() => {});
   $("#setup").close();
-  kurulumDurumu("");
+  toolCard("");
   uyar("");
   tell("Vinyra is ready to download songs.");
+  answerWaiters(true);
 }
 
-$("#kur").addEventListener("click", () => openSetup());
 
 // ---------- Acilis ----------
 </script>

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1
+
+- The download tools arrive much faster: a smaller FFmpeg file from a faster server, and both tools at the same time.
+- Songs can be added while the tools download. They wait and then start by themselves.
+- The "tools are missing" box is gone. Tool progress and new versions are shown on small cards at the top right of Downloads.
+
 ## 1.3.0
 
 The first portable release: one `Vinyra.exe`, without an installer.

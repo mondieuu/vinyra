@@ -48,7 +48,7 @@ document.body.insertAdjacentHTML(
   <small>Downloads go here, and your library is read from here. You can change it later in Settings.</small></section>
  <section id="setupTools"><h3>Download tools</h3>
   <ul><li id="setupYtdlp"><b>yt-dlp</b>finds and downloads the songs</li><li id="setupFfmpeg"><b>FFmpeg</b>converts them and adds covers</li></ul>
-  <small>Vinyra needs these free tools. They come from their official sources (up to about 145 MB) and are saved in <span id="setupToolsPath"></span>.</small></section>
+  <small>Vinyra needs these free tools. They come from their official sources (about 60 MB) and are saved in <span id="setupToolsPath"></span>.</small></section>
  <div id="setupProgress"><div id="setupBar"></div><p id="setupState" role="status"></p></div>
  <div class="dialogActions"><button type="button" id="setupLater">Later</button><button type="button" class="ana" id="setupGo"></button></div></dialog>
 <dialog id="artwork"><h2>Choose cover</h2><small id="artTitle"></small>
@@ -131,16 +131,10 @@ document.body.insertAdjacentHTML(
 </div>
 <div id="wave" aria-hidden="true"><div><b id="waveTime"></b><span id="waveTotal"></span></div><canvas></canvas></div>
 <div id="toast" role="status" hidden></div>
-<div id="notices"><button id="setupNotice" role="status" data-page="downloads" hidden></button></div>`,
+<div id="notices"><div class="infoCard" id="toolCard" role="status" hidden><b></b><span></span><i></i><div><button type="button" class="ana" id="toolRetry">Try again</button></div></div></div>`,
 );
-// Update and tool messages stay visible on every page.
+// Cards at the top right of Downloads, about tools and new versions.
 $("#notices").append($("#guncelleme"));
-window.setupNotice = (message, kind) => {
-  const notice = $("#setupNotice");
-  notice.hidden = !message;
-  notice.className = kind || "";
-  notice.textContent = message || "";
-};
 
 const libraryKey = "vinyra.library.1";
 // Playlists, liked songs and settings are kept in a file. The browser storage has a copy,
@@ -2396,7 +2390,7 @@ function renderLibrary(rebuild = true) {
     .forEach((el) => el.classList.toggle("active", el.dataset.page === page || el.dataset.page === tab));
   $("#downloadsBtn").classList.toggle("active", page === "downloads");
   numbers = new Map();
-  $(".kap").hidden = page !== "downloads";
+  $(".kap").hidden = $("#notices").hidden = page !== "downloads";
   $("#settingsPage").hidden = page !== "settings";
   $("#detail").hidden = ["downloads", "settings"].includes(page);
   $("#detail").classList.toggle("homePage", page === "home");
