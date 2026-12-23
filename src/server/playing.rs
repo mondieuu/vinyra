@@ -26,7 +26,7 @@ const LIST: &str = "playing-list.json";
 const AT: &str = "playing.json";
 
 fn dir() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra"))
+    crate::tools::data_dir()
 }
 
 /// Replaces the file in one step, so closing in the middle never leaves half of it.

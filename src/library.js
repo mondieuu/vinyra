@@ -50,7 +50,7 @@ document.body.insertAdjacentHTML(
   <ul><li id="setupYtdlp"><b>yt-dlp</b>finds and downloads the songs</li><li id="setupFfmpeg"><b>FFmpeg</b>converts them and adds covers</li></ul>
   <small>Vinyra needs these free tools. They come from their official sources (about 60 MB) and are saved in <span id="setupToolsPath"></span>.</small></section>
  <div id="setupProgress"><div id="setupBar"></div><p id="setupState" role="status"></p></div>
- <div class="dialogActions"><button type="button" id="setupHide" hidden></button><button type="button" class="ana" id="setupGo"></button></div></dialog>
+ <div class="dialogActions"><button type="button" id="setupQuit" hidden>Quit Vinyra</button><button type="button" class="ana" id="setupGo"></button></div></dialog>
 <dialog id="artwork"><h2>Choose cover</h2><small id="artTitle"></small>
 <div class="line artSources"><button data-source="apple">Apple Music</button><button data-source="deezer">Deezer</button><button data-source="spotify">Spotify</button><button data-source="youtube">YouTube</button></div>
 <div id="artResults" aria-live="polite"></div>
@@ -131,9 +131,9 @@ document.body.insertAdjacentHTML(
 </div>
 <div id="wave" aria-hidden="true"><div><b id="waveTime"></b><span id="waveTotal"></span></div><canvas></canvas></div>
 <div id="toast" role="status" hidden></div>
-<div id="notices"><div class="infoCard" id="toolCard" role="status" hidden><b></b><span></span><i></i><div><button type="button" class="ana" id="toolRetry">Try again</button></div></div></div>`,
+<div id="notices"></div>`,
 );
-// Cards at the top right: new versions on every page, the tools only on Downloads.
+// New versions are shown on a card at the top right of every page.
 $("#notices").append($("#guncelleme"));
 
 const libraryKey = "vinyra.library.1";
@@ -2392,7 +2392,6 @@ function renderLibrary(rebuild = true) {
   $("#downloadsBtn").classList.toggle("active", page === "downloads");
   numbers = new Map();
   $(".kap").hidden = page !== "downloads";
-  $("#notices").classList.toggle("elsewhere", page !== "downloads");
   $("#settingsPage").hidden = page !== "settings";
   $("#detail").hidden = ["downloads", "settings"].includes(page);
   $("#detail").classList.toggle("homePage", page === "home");

@@ -408,45 +408,32 @@ setTimeout(async () => {
     setup = { calisiyor: false, basarili: true };
     await new Promise((r) => setTimeout(r, 700));
     assert.ok(!$("#setup").open);
-    // Without the tools the window cannot be closed, until they download or that failed.
-    w.eval("toolInfo = {}; openSetup()");
-    assert.ok($("#setupHide").hidden);
-    const esc = new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
-    w.document.dispatchEvent(esc);
-    assert.ok(esc.defaultPrevented);
+    // Without the tools the window cannot be closed, not even when the download failed.
+    w.eval("window.answers = []; toolInfo = { ytdlp: '', ffmpeg: false }; toolsReady().then((ready) => answers.push(ready))");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok($("#setup").open);
+    const stays = () => {
+      const esc = new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+      w.document.dispatchEvent(esc);
+      return esc.defaultPrevented && $("#setup").open;
+    };
+    assert.ok(stays());
     setup = { calisiyor: true, mesaj: "", oran: 0 };
     click("#setupGo");
     await new Promise((r) => setTimeout(r, 60));
-    assert.ok(!$("#setupHide").hidden);
+    assert.ok(stays());
     setup = { calisiyor: false, basarili: false, mesaj: "No internet" };
     await new Promise((r) => setTimeout(r, 700));
-    assert.equal($("#setupHide").textContent, "Close");
-    click("#setupHide");
-    assert.ok(!$("#setup").open);
-    click("#downloadsBtn");
-    // Closed while the tools download: a card follows them and downloads wait for them.
-    setup = { calisiyor: true, mesaj: "Getting the download tools… 40%", oran: 0.4 };
-    w.eval("toolInfo = { ytdlp: '', ffmpeg: false }; watchSetup()");
-    await new Promise((r) => setTimeout(r, 60));
-    assert.ok(!$("#toolCard").hidden && !$("#notices").classList.contains("elsewhere"));
-    assert.equal($("#toolCard").style.getPropertyValue("--done"), "40%");
-    w.eval("window.answers = []; toolsReady().then((ready) => answers.push(ready))");
-    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(stays());
+    assert.equal($("#setupGo").textContent, "Try again");
+    assert.ok(!$("#setupGo").disabled);
     assert.deepEqual([...w.answers], []);
-    assert.ok($("#baslat").disabled);
-    assert.equal($("#baslat").textContent, "Waiting for the tools…");
+    // Once they are here, what was waiting goes on.
     setup = { calisiyor: false, basarili: true };
-    await new Promise((r) => setTimeout(r, 1200));
+    click("#setupGo");
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(!$("#setup").open);
     assert.deepEqual([...w.answers], [true]);
-    assert.ok($("#toolCard").hidden);
-    // A failed download lets the waiting songs go and offers another try.
-    setup = { calisiyor: true, mesaj: "", oran: 0 };
-    w.eval("toolInfo = { ytdlp: '', ffmpeg: false }; toolsReady().then((ready) => answers.push(ready)); watchSetup()");
-    await new Promise((r) => setTimeout(r, 60));
-    setup = { calisiyor: false, basarili: false, mesaj: "No internet" };
-    await new Promise((r) => setTimeout(r, 1200));
-    assert.deepEqual([...w.answers], [true, false]);
-    assert.ok($("#toolCard").classList.contains("failed") && !$("#toolCard").hidden);
     console.log("UI smoke passed", batch);
   } finally {
     w.close();

@@ -30,7 +30,7 @@ If antivirus software reports the file as in use, set `$env:CARGO_TARGET_DIR = "
 
 `Cargo.lock` keeps some packages at older versions so the GNU toolchain can build them. Do not run `cargo update` without a reason.
 
-To see the first launch again, close Vinyra and rename `%LOCALAPPDATA%\Vinyra`. Rename it back afterwards: it holds your playlists and likes.
+To see the first launch again without touching your own library, set `$env:VINYRA_TOOLS` to an empty folder and start Vinyra from that terminal.
 
 ## Change something
 
@@ -68,7 +68,8 @@ Use 1.3.**1** for fixes, 1.**4**.0 for new features and **2**.0.0 for changes th
 | `src/tools.rs` | Downloading and updating yt-dlp and FFmpeg |
 | `src/updater.rs` | Looking for a new version |
 | `src/main.rs` | Start and command line |
-| `installer/portable.ps1`, `portable.rs` | Packs everything into one exe |
+| `src/loader.rs` | WebView2 loader for the GNU toolchain (MSVC links it in) |
+| `installer/portable.ps1` | Builds the single exe |
 | `installer/publish-release.ps1` | Publishes a release |
 | `tests/` | Interface test and source size count |
 

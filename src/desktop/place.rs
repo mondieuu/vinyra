@@ -17,7 +17,7 @@ struct Place {
 }
 
 fn file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra").join("window.json"))
+    Some(crate::tools::data_dir()?.join("window.json"))
 }
 
 fn read(hwnd: HWND) -> Option<WINDOWPLACEMENT> {

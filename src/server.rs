@@ -197,6 +197,8 @@ pub fn sunucuyu_baslat(yt_dlp_arg: Option<&str>, port: u16, uygulama_modu: bool)
         bail!("Port {port} is used by another program. Try a different one, such as --port 7879.");
     };
     let url = format!("http://127.0.0.1:{port}/");
+    // Only now, because another Vinyra that is open would still be using the files.
+    crate::tools::prepare();
 
     let uygulama = Arc::new(Uygulama {
         medya: Default::default(),
@@ -361,7 +363,7 @@ fn kendiliginden_kapanma(durum: Arc<Mutex<Durum>>, son_istek: Arc<Mutex<Instant>
 }
 
 /// Varsayilan kayit yeri: Windows'un Muzik klasoru icinde "Vinyra".
-fn varsayilan_klasor() -> String {
+pub(crate) fn varsayilan_klasor() -> String {
     muzik_klasoru()
         .join("Vinyra")
         .to_string_lossy()

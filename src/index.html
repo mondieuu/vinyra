@@ -1010,41 +1010,25 @@ async function bilgiYukle() {
   return b;
 }
 
-// The card on Downloads that follows the tools while the setup window is closed.
-function toolCard(text, failed = false, part = 0) {
-  const card = $("#toolCard");
-  card.hidden = !text || $("#setup").open;
-  if (!text) return;
-  card.classList.toggle("failed", failed);
-  card.querySelector("b").textContent = failed ? "The tools could not be downloaded" : "Getting the download tools";
-  card.querySelector("span").textContent = failed ? text : toolWaiters.length ? "Your songs start right after this." : "You can already add songs.";
-  card.style.setProperty("--done", Math.round(part * 100) + "%");
-}
-// Waits until songs can be downloaded. Answers false when the tools were not fetched.
+// Waits until songs can be downloaded, also when a tool was deleted while Vinyra is open.
 const toolWaiters = [];
 async function toolsReady() {
   if (!("ytdlp" in toolInfo)) await bilgiYukle().catch(() => {});
   if (!toolsMissing()) return true;
-  const k = await api("/api/kurulum").catch(() => ({}));
-  if (!k.calisiyor) {
-    // They may have arrived in the meantime.
-    await bilgiYukle().catch(() => {});
-    if (!toolsMissing()) return true;
-    if (!$("#setup").open) openSetup();
-  }
+  if (!$("#setup").open) openSetup();
   return new Promise((resolve) => {
     toolWaiters.push(resolve);
     showSummary();
   });
 }
-function answerWaiters(ready) {
-  for (const resolve of toolWaiters.splice(0)) resolve(ready);
+function answerWaiters() {
+  for (const resolve of toolWaiters.splice(0)) resolve(true);
   showSummary();
 }
 
 // ---------- First launch ----------
 // Asks where songs are saved and gets the missing tools, which go into a "tools" folder
-// there. Also opens when a download is started and a tool is missing.
+// there. Vinyra is only used with working tools, so until then the window stays.
 let setupDone = false;
 const toolsMissing = () => !toolInfo.ytdlp || !toolInfo.ffmpeg;
 function openSetup(first = false) {
@@ -1057,10 +1041,11 @@ function openSetup(first = false) {
   $("#setupFfmpeg").hidden = !!toolInfo.ffmpeg;
   $("#setupBrowse").hidden = !window.ipc;
   setupDone = false;
-  $("#toolCard").hidden = true;
   setupBusy(false);
   setupState("");
   $("#setupGo").textContent = missing ? "Download and start" : "Start";
+  // The buttons of the app window cannot be reached behind this one.
+  $("#setupQuit").hidden = !missing || !window.ipc;
   showToolsPath();
   $("#setup").showModal();
   $("#setupGo").focus({ preventScroll: true });
@@ -1077,8 +1062,6 @@ function setupState(text, kind = "", part = 0) {
 function setupBusy(on) {
   $("#setup").classList.toggle("busy", on);
   for (const id of ["setupPath", "setupBrowse", "setupGo"]) $("#" + id).disabled = on;
-  $("#setupHide").hidden = !on;
-  $("#setupHide").textContent = "Continue in background";
 }
 async function useFolder(folder, araclar) {
   await api("/api/kur", { klasor: folder, araclar });
@@ -1090,13 +1073,11 @@ async function useFolder(folder, araclar) {
 }
 // Called once library.js has made the window.
 function prepareSetup() {
-  $("#toolRetry").addEventListener("click", () => openSetup());
   $("#setupPath").addEventListener("input", showToolsPath);
   $("#setupBrowse").addEventListener("click", () => window.ipc?.postMessage("folder"));
-  $("#setupHide").addEventListener("click", () => $("#setup").close());
-  // Without the tools the window stays until they are on their way.
+  $("#setupQuit").addEventListener("click", () => window.ipc?.postMessage("close"));
   const stay = (e) => {
-    if ($("#setup").open && toolsMissing() && $("#setupHide").hidden) e.preventDefault();
+    if ($("#setup").open && toolsMissing()) e.preventDefault();
   };
   $("#setup").addEventListener("cancel", stay);
   document.addEventListener("keydown", (e) => e.key === "Escape" && stay(e));
@@ -1115,7 +1096,6 @@ function prepareSetup() {
   // Closed with Esc: the folder still counts.
   $("#setup").addEventListener("close", async () => {
     if (setupDone) return;
-    answerWaiters(false);
     const standard = $("#klasor").value;
     try { await useFolder($("#setupPath").value.trim(), false); }
     catch (e) {
@@ -1128,28 +1108,21 @@ async function watchSetup() {
   let k;
   try { k = await api("/api/kurulum"); } catch (_) { return void setTimeout(watchSetup, 2000); }
   if (k.calisiyor) {
-    toolCard(k.mesaj, false, k.oran);
     setupState(k.mesaj, "calisiyor", k.oran);
     return void setTimeout(watchSetup, 600);
   }
   if (!k.basarili) {
-    toolCard(k.mesaj, true);
-    answerWaiters(false);
     setupState(k.mesaj, "hata");
     setupBusy(false);
     $("#setupGo").textContent = "Try again";
-    // Such as without internet: the songs that are already here can still be played.
-    $("#setupHide").hidden = false;
-    $("#setupHide").textContent = "Close";
     return;
   }
   setupState("Tools are ready.", "", 1);
   await bilgiYukle().catch(() => {});
   $("#setup").close();
-  toolCard("");
   uyar("");
   tell("Vinyra is ready to download songs.");
-  answerWaiters(true);
+  answerWaiters();
 }
 
 
@@ -1175,9 +1148,12 @@ async function watchSetup() {
     await bilgiYukle();
     // Bir onceki kurulum hala suruyorsa (sayfa yenilendiyse) ilerlemeyi goster
     const k = await api("/api/kurulum").catch(() => ({}));
-    if (k.calisiyor) watchSetup();
+    if (k.calisiyor) {
+      openSetup(first);
+      setupBusy(true);
+      watchSetup();
     // Asked at every opening for as long as a tool is missing or does not work.
-    else if (first || toolsMissing()) openSetup(first);
+    } else if (first || toolsMissing()) openSetup(first);
   } catch (e) { uyar(e.message); }
 })();
 

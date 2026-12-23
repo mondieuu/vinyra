@@ -2080,9 +2080,6 @@ body:has(#detail.homePage) {
   gap: 10px;
   width: min(320px, calc(100vw - 32px));
 }
-#notices.elsewhere #toolCard {
-  display: none;
-}
 #notices > .infoCard {
   display: grid;
   gap: 4px;
@@ -2108,17 +2105,6 @@ body:has(#detail.homePage) {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 10px;
-}
-#toolCard > i {
-  height: 6px;
-  margin-top: 8px;
-  border-radius: 99px;
-  background: linear-gradient(var(--accent) 0 0) 0 / var(--done) 100% no-repeat, var(--dolgu);
-  transition: --done 600ms linear;
-}
-#notices #toolCard:not(.failed) > div,
-#toolCard.failed > i {
-  display: none;
 }
 #setup #setupState.hata {
   color: var(--kirmizi);

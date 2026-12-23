@@ -15,6 +15,8 @@ mod downloader;
 mod matcher;
 mod window;
 mod desktop;
+#[cfg(all(windows, not(target_env = "msvc")))]
+mod loader;
 
 use anyhow::{bail, Context, Result};
 use clap::Parser;

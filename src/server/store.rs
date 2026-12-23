@@ -12,7 +12,7 @@ const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn dir() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra"))
+    crate::tools::data_dir()
 }
 
 /// Replaces a file in one step, so closing in the middle never leaves half of it.

@@ -5,4 +5,4 @@
 /previous-builds/
 /output/
 *.exe
-WebView2Loader.dll
+/target/**/WebView2Loader.dll

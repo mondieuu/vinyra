@@ -6,7 +6,7 @@ Vinyra should let you find a song, get the right recording with good details, an
 
 ## Now
 
-**1.3.0 is being prepared.** It is the first portable release. What it contains is in the [changelog](CHANGELOG.md).
+**Vinyra is portable since 1.3.0.** Since 1.4.0 it also keeps nothing in AppData. What it contains is in the [changelog](CHANGELOG.md).
 
 | Area | Status |
 | --- | --- |

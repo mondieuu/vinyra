@@ -213,9 +213,5 @@ fn choose_folder(hwnd: isize) -> windows::core::Result<String> {
 }
 
 fn veri_klasoru() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("Vinyra")
-        .join("WebView2")
+    crate::tools::data_dir().unwrap_or_else(std::env::temp_dir).join("WebView2")
 }

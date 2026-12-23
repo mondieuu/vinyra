@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Vinyra no longer uses AppData. Playlists, likes, settings and covers are in `tools\data` inside your music folder. Files from older versions are moved there at the first start.
+- `Vinyra.exe` runs directly instead of unpacking a copy of itself for every version. The old copies are removed.
+- The download tools are required: the window that gets them stays until they work.
+
 ## 1.3.3
 
 - The window for missing download tools has no Later button anymore.

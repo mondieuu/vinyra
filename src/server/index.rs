@@ -32,7 +32,7 @@ static MOVED: std::sync::LazyLock<Mutex<HashMap<String, String>>> = std::sync::L
 static LOADED: std::sync::Once = std::sync::Once::new();
 
 fn file() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra").join("songs.json"))
+    Some(crate::tools::data_dir()?.join("songs.json"))
 }
 
 fn moved() -> std::sync::MutexGuard<'static, HashMap<String, String>> {

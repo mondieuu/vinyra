@@ -14,34 +14,154 @@ const FFMPEG: &str = "https://www.gyan.dev/ffmpeg/builds";
 const FFMPEG_FAST: &str = "https://github.com/GyanD/codexffmpeg/releases/download";
 const VERSION_FILE: &str = "ffmpeg-version.txt";
 
-/// Where Vinyra keeps its own files, such as the library and covers.
+/// Set once the data is where it belongs, because the window keeps files open in it.
+static DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where Vinyra keeps its own files, such as the library and covers: in the tools folder.
 pub fn data_dir() -> Option<PathBuf> {
+    Some(DATA.get().cloned().unwrap_or_else(|| home().join("data")))
+}
+
+/// Folder in AppData that versions up to 1.3.3 used.
+fn old_data() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra"))
 }
 
-/// Remembers where the tools are, so they still work after the music folder changes.
-fn place_file() -> Option<PathBuf> {
-    Some(data_dir()?.join("tools-folder.txt"))
+/// The tools folder. The registry has its place, so the exe can be anywhere. For tries
+/// that must not touch the real library, VINYRA_TOOLS names another one.
+fn home() -> PathBuf {
+    let old = || std::fs::read_to_string(old_data()?.join("tools-folder.txt")).ok();
+    std::env::var("VINYRA_TOOLS").ok()
+        .or_else(|| remembered("Tools"))
+        .or_else(old)
+        .map(|text| PathBuf::from(text.trim()))
+        .filter(|dir| dir.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(crate::server::varsayilan_klasor()).join("tools"))
+}
+
+#[cfg(windows)]
+fn remembered(name: &str) -> Option<String> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+    let mut text = vec![0u16; 4096];
+    let mut size = (text.len() * 2) as u32;
+    let found = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Vinyra"), &HSTRING::from(name), RRF_RT_REG_SZ, None,
+            Some(text.as_mut_ptr().cast()), Some(&mut size))
+    };
+    found.ok().ok()?;
+    text.truncate((size as usize / 2).saturating_sub(1));
+    String::from_utf16(&text).ok().filter(|text| !text.is_empty())
+}
+
+#[cfg(windows)]
+fn remember(name: &str, dir: &Path) -> Result<(), String> {
+    use windows::core::{w, HSTRING};
+    use windows::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
+    if std::env::var_os("VINYRA_TOOLS").is_some() {
+        return Ok(());
+    }
+    let text: Vec<u16> = dir.to_string_lossy().encode_utf16().chain([0]).collect();
+    unsafe {
+        RegSetKeyValueW(HKEY_CURRENT_USER, w!("Software\\Vinyra"), &HSTRING::from(name), REG_SZ.0,
+            Some(text.as_ptr().cast()), (text.len() * 2) as u32)
+    }
+    .ok()
+    .map_err(|e| format!("Could not save the tools folder: {e}"))
+}
+
+#[cfg(not(windows))]
+fn remembered(_name: &str) -> Option<String> { None }
+#[cfg(not(windows))]
+fn remember(_name: &str, _dir: &Path) -> Result<(), String> { Ok(()) }
+
+/// Puts the data into the tools folder. Called at every start, before anything is read.
+pub fn prepare() {
+    let tools = home();
+    let own = std::env::var_os("VINYRA_TOOLS").is_none();
+    let before = remembered("Data").map(PathBuf::from).into_iter().chain(old_data()).filter(|_| own);
+    let used = settle(&tools, before);
+    if used.starts_with(&tools) {
+        let _ = remember("Tools", &tools).and_then(|_| remember("Data", &used));
+    }
+    let _ = DATA.set(used);
+    std::thread::spawn(remove_unpacked);
+}
+
+/// Moves the data from the first folder of `before` that is there: the tools folder used
+/// before another one was chosen, or AppData. Answers where the data is now.
+fn settle(tools: &Path, before: impl Iterator<Item = PathBuf>) -> PathBuf {
+    let data = tools.join("data");
+    let from = before.into_iter().find(|dir| *dir != data && dir.is_dir());
+    let used = match from {
+        // Data that is already there is never written over.
+        Some(from) if !data.join("library.json").is_file() => match move_data(&from, &data) {
+            Ok(()) => data,
+            Err(e) => {
+                eprintln!("Could not move the library: {e}");
+                from
+            }
+        },
+        _ => data,
+    };
+    let _ = std::fs::create_dir_all(&used);
+    used
+}
+
+/// Everything is copied before anything is removed, so nothing is lost halfway. The
+/// browser's own files stay behind when they are in use, because they are made again.
+fn move_data(from: &Path, to: &Path) -> std::io::Result<()> {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let target = to.join(entry.file_name());
+            if entry.file_type()?.is_dir() {
+                if entry.file_name() != "WebView2" {
+                    copy(&entry.path(), &target)?;
+                }
+            } else {
+                std::fs::copy(entry.path(), target)?;
+            }
+        }
+        Ok(())
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    // An empty folder may be there from an earlier start.
+    let _ = std::fs::remove_dir(to);
+    if !to.exists() && std::fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    copy(from, to)?;
+    let _ = std::fs::remove_dir_all(from);
+    Ok(())
+}
+
+/// Versions up to 1.3.3 unpacked themselves into AppData, once for every build.
+fn remove_unpacked() {
+    let Some(root) = std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("VinyraPortable")) else { return };
+    for dir in std::fs::read_dir(&root).into_iter().flatten().flatten().map(|entry| entry.path()) {
+        for name in ["vinyra.exe", "WebView2Loader.dll"] {
+            let _ = std::fs::remove_file(dir.join(name));
+        }
+        // Only goes when nothing else is in it.
+        let _ = std::fs::remove_dir(dir);
+    }
+    let _ = std::fs::remove_dir(root);
 }
 
 /// Folders with Vinyra's own tools: the chosen one, then the one used by older versions.
 pub fn dirs() -> Vec<PathBuf> {
-    let chosen = place_file()
-        .and_then(|file| std::fs::read_to_string(file).ok())
-        .map(|text| PathBuf::from(text.trim()))
-        .filter(|dir| dir.is_absolute());
-    chosen.into_iter().chain(data_dir().map(|dir| dir.join("tools"))).collect()
+    std::iter::once(home()).chain(data_dir().map(|dir| dir.join("tools"))).collect()
 }
 
 /// New tools go into the "tools" folder of this music folder.
 pub fn choose_dir(music: &Path) -> Result<(), String> {
     let dir = music.join("tools");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create the tools folder: {e}"))?;
-    let file = place_file().ok_or("App folder not found.")?;
-    file.parent()
-        .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|_| std::fs::write(file, dir.to_string_lossy().as_bytes()))
-        .map_err(|e| format!("Could not save the tools folder: {e}"))
+    remember("Tools", &dir)
 }
 
 fn tools_dir() -> Result<PathBuf, String> {
@@ -281,6 +401,62 @@ fn ffmpeg_comes_from_the_fastest_source_first() {
     assert_eq!(small.len(), 3);
     assert!(files("9.1", false).iter().all(|url| url.ends_with(".zip")));
     assert_eq!(files("", true), [format!("{FFMPEG}/ffmpeg-release-essentials.zip")]);
+}
+
+#[test]
+fn moves_the_data_and_keeps_every_file() {
+    let root = std::env::temp_dir().join(format!("vinyra-move-{}", std::process::id()));
+    let (from, to) = (root.join("old"), root.join("tools").join("data"));
+    std::fs::create_dir_all(from.join("backups")).unwrap();
+    std::fs::write(from.join("library.json"), "one").unwrap();
+    std::fs::write(from.join("backups").join("library-1.json"), "two").unwrap();
+    // Something in the way, so it has to be copied.
+    std::fs::create_dir_all(&to).unwrap();
+    std::fs::write(to.join("window.json"), "three").unwrap();
+    move_data(&from, &to).unwrap();
+    assert_eq!(std::fs::read_to_string(to.join("library.json")).unwrap(), "one");
+    assert_eq!(std::fs::read_to_string(to.join("backups").join("library-1.json")).unwrap(), "two");
+    assert!(!from.exists());
+    let next = root.join("other").join("data");
+    move_data(&to, &next).unwrap();
+    assert!(next.join("window.json").is_file() && !to.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn data_in_the_tools_folder_is_never_written_over() {
+    let root = std::env::temp_dir().join(format!("vinyra-settle-{}", std::process::id()));
+    let (old, tools) = (root.join("old"), root.join("tools"));
+    let write = |dir: &Path, text: &str| {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("library.json"), text).unwrap();
+    };
+    let read = |dir: &Path| std::fs::read_to_string(dir.join("library.json")).unwrap();
+    // The first start: folders that are not there are skipped.
+    write(&old, "old");
+    let data = settle(&tools, [root.join("gone"), old.clone()].into_iter());
+    assert_eq!((data.clone(), read(&data)), (tools.join("data"), "old".into()));
+    assert!(!old.exists());
+    // An older version made its folder again. The library that is used stays.
+    write(&old, "older");
+    assert_eq!(read(&settle(&tools, [data, old.clone()].into_iter())), "old");
+    assert_eq!(read(&old), "older");
+    // Nothing to move at all.
+    assert!(settle(&root.join("new"), std::iter::empty()).is_dir());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn remembers_a_folder_in_the_registry() {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{RegDeleteKeyValueW, HKEY_CURRENT_USER};
+    let dir = Path::new(r"D:\Müzik şarkı\tools");
+    remember("Test", dir).unwrap();
+    let found = remembered("Test");
+    let _ = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, w!("Software\\Vinyra"), w!("Test")) };
+    assert_eq!(found.as_deref(), dir.to_str());
+    assert_eq!(remembered("Test"), None);
 }
 
 #[test]

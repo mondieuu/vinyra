@@ -431,6 +431,8 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
             return hata(req, 404, "Music folder not found");
         };
         SCAN[1].store(0, Ordering::Relaxed);
+        // Vinyra's own files, with no songs in them.
+        let own = crate::tools::data_dir().and_then(|dir| std::fs::canonicalize(dir).ok());
         let mut dirs = vec![root];
         let mut files = vec![];
         while let Some(dir) = dirs.pop() {
@@ -453,7 +455,9 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
                             continue;
                         }
                     }
-                    dirs.push(path);
+                    if own.as_ref() != Some(&path) {
+                        dirs.push(path);
+                    }
                     continue;
                 }
                 if !kind.is_file() {

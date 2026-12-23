@@ -7,7 +7,7 @@ use super::*;
 pub(super) const SIZES: [u32; 2] = [192, 480];
 
 fn file(key: &str, size: u32) -> Option<PathBuf> {
-    let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Vinyra").join("thumbs");
+    let dir = crate::tools::data_dir()?.join("thumbs");
     Some(dir.join(format!("{key}-{size}.jpg")))
 }
 
