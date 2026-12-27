@@ -106,9 +106,33 @@ pub(super) fn save_cover(mut req: Request) {
     });
 }
 
-pub(super) fn send_cover(req: Request, id: &str) {
+/// Removes chosen covers that no playlist and no backup of the library uses any more, a month
+/// after they were made. Answers with the ones that stay.
+fn tidy_covers() -> Vec<String> {
+    let Some((dir, texts)) = covers_dir().zip(store::texts()) else { return Vec::new() };
+    let mut kept = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let id = entry.file_name().to_string_lossy().into_owned();
+        let old = entry.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > Duration::from_secs(30 * 24 * 60 * 60));
+        if old && !texts.iter().any(|text| text.contains(&id)) {
+            let _ = std::fs::remove_file(entry.path());
+        } else {
+            kept.push(id);
+        }
+    }
+    kept
+}
+
+/// "id" is the picture as it was saved, "id/192" a small one.
+pub(super) fn send_cover(req: Request, url: &str) {
+    let (id, size) = url.split_once('/').unwrap_or((url, ""));
     let valid = id.len() == 16 && id.bytes().all(|b| b.is_ascii_hexdigit());
-    let data = covers_dir().filter(|_| valid).and_then(|dir| std::fs::read(dir.join(id)).ok());
+    let whole = || covers_dir().filter(|_| valid).and_then(|dir| std::fs::read(dir.join(id)).ok());
+    let data = match size.parse().ok().filter(|size| valid && thumbs::SIZES.contains(size)) {
+        Some(size) => thumbs::kept(id, size).or_else(|| whole().map(|data| thumbs::make(&data, size, Some(id)).unwrap_or(data))),
+        None => whole(),
+    };
     match data.as_deref().and_then(image_type) {
         Some(kind) => {
             let _ = req.respond(
@@ -191,6 +215,55 @@ struct Delete {
 }
 
 /// Moves songs to the Recycle Bin and answers with the ids that are really gone.
+/// Opens File Explorer with the song's file selected. Only songs of the library can be shown.
+pub(super) fn show_file(app: &Uygulama, req: Request, id: &str) {
+    let path = app.medya.lock().unwrap().get(id).map(|r| r.path.clone());
+    let Some(path) = path.filter(|p| p.is_file()) else {
+        return hata(req, 404, "The file of this song was not found.");
+    };
+    // Explorer does not accept the "\\?\" form of a full path.
+    let text = path.to_string_lossy();
+    let plain = match text.strip_prefix(r"\\?\UNC\") {
+        Some(share) => format!(r"\\{share}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(&text).to_string(),
+    };
+    // Off this thread, because the window can take a moment and the page must not wait.
+    thread::spawn(move || match select_file(&plain) {
+        Ok(()) => json(req, &json!({ "tamam": true })),
+        Err(e) => hata(req, 500, &format!("Could not open File Explorer: {e}")),
+    });
+}
+
+/// Asks the File Explorer that is already running, which is quicker than starting another one.
+#[cfg(windows)]
+fn select_file(path: &str) -> std::io::Result<()> {
+    use windows::core::HSTRING;
+    use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED};
+    use windows::Win32::UI::Shell::{SHOpenFolderAndSelectItems, SHParseDisplayName};
+    let shown = unsafe {
+        let ready = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let mut item = std::ptr::null_mut();
+        let shown = SHParseDisplayName(&HSTRING::from(path), None, &mut item, 0, None)
+            .and_then(|_| SHOpenFolderAndSelectItems(item, None, 0));
+        CoTaskMemFree(Some(item as *const _));
+        if ready {
+            CoUninitialize();
+        }
+        shown
+    };
+    if shown.is_ok() {
+        return Ok(());
+    }
+    // Explorer reads its own command line, so the quotes have to be exactly here.
+    use std::os::windows::process::CommandExt;
+    downloader::komut("explorer").raw_arg(format!("/select,\"{path}\"")).spawn().map(drop)
+}
+
+#[cfg(not(windows))]
+fn select_file(path: &str) -> std::io::Result<()> {
+    downloader::komut("explorer").arg(path).spawn().map(drop)
+}
+
 pub(super) fn delete(app: &Uygulama, mut req: Request) {
     let Ok(body) = govde_oku::<Delete>(&mut req) else {
         return hata(req, 400, "Songs are required");
@@ -325,15 +398,8 @@ fn reads_recycle_bin_notes() {
     assert_eq!(recycled(&[2, 0]), None);
 }
 
-/// The YouTube video a downloaded song came from. Downloads keep its link in the tags.
 fn source_video(path: &Path) -> Option<String> {
-    let file = lofty::read_from_path(path).ok()?;
-    let video = file.tags().iter().flat_map(|tag| tag.items()).find_map(|item| {
-        let text = item.value().text().or_else(|| item.value().locator())?;
-        let id = text.split_once("watch?v=")?.1.get(..11)?;
-        downloader::video_id(id).then(|| id.to_string())
-    });
-    video
+    downloader::source_of(path).0
 }
 
 #[cfg(windows)]
@@ -433,7 +499,7 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
         SCAN[1].store(0, Ordering::Relaxed);
         // Vinyra's own files, with no songs in them.
         let own = crate::tools::data_dir().and_then(|dir| std::fs::canonicalize(dir).ok());
-        let mut dirs = vec![root];
+        let mut dirs = vec![root.clone()];
         let mut files = vec![];
         while let Some(dir) = dirs.pop() {
             let Ok(entries) = std::fs::read_dir(dir) else {
@@ -485,7 +551,7 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
         }
         let places: Vec<_> = files.iter().map(|(id, path, _, modified, _, size)| (id.clone(), path.clone(), *modified, *size)).collect();
         index::follow(&index, &places);
-        drop(places);
+        let here: std::collections::HashSet<String> = places.into_iter().map(|(id, ..)| id).collect();
         let mut former = index::former();
         SCAN[0].store(0, Ordering::Relaxed);
         SCAN[1].store(files.len(), Ordering::Relaxed);
@@ -518,6 +584,7 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
         // All files in one directory share the same fallback artwork.
         let mut folder_covers = HashMap::new();
         let mut rows = vec![];
+        let mut arts: std::collections::HashSet<String> = tags.iter().filter_map(|t| t.art_id.clone()).collect();
         for ((id, path, format, modified, added, size), tags) in files.into_iter().zip(tags) {
             // Cache only embedded art so a rescan can detect a removed folder cover.
             let mut row = json!({
@@ -542,7 +609,14 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
             index.lock().unwrap().insert(id, Kayit { path, format, modified, size, tags });
         }
         json(req, &rows);
+        index::forget(&index, &root, &here);
         index::save(&index);
+        // Once per start is enough.
+        static TIDY: std::sync::Once = std::sync::Once::new();
+        TIDY.call_once(|| {
+            arts.extend(tidy_covers());
+            thumbs::tidy(&arts);
+        });
     });
 }
 
@@ -731,51 +805,50 @@ pub(super) fn katalog(mut req: Request) {
         return hata(req, 400, "Invalid search");
     };
     thread::spawn(move || {
-        let mut cmd = downloader::komut("curl.exe");
-        cmd.args(["-fsSG", "--max-time", "15"]);
-        let deezer = q.source.as_deref() == Some("deezer");
-        let spotify = q.source.as_deref() == Some("spotify");
-        if spotify {
+        let service = q.source.as_deref().unwrap_or("apple");
+        if service == "spotify" {
             let part = |text: &Option<String>| text.clone().unwrap_or_default();
             return match spotify_covers(&part(&q.artist), &part(&q.title), &part(&q.album)) {
                 Some(rows) => json(req, &rows),
                 None => hata(req, 502, "Could not reach Spotify. Try again."),
             };
         }
-        if deezer {
-            if let Some(id) = q.id {
-                cmd.arg(format!("https://api.deezer.com/album/{id}"));
-            } else {
-                let kind = if q.songs { "track" } else { "album" };
-                cmd.arg(format!("https://api.deezer.com/search/{kind}"))
-                    .arg("--data-urlencode")
-                    .arg(format!("q={}", q.term.unwrap_or_default()));
-            }
-        } else if let Some(id) = q.id {
-            cmd.arg(format!(
-                "https://itunes.apple.com/lookup?id={id}&entity=song&limit=200"
-            ));
-        } else {
-            let kind = if q.songs { "song" } else { "album" };
-            cmd.arg(format!("https://itunes.apple.com/search?entity={kind}&limit=20"))
-                .arg("--data-urlencode")
-                .arg(format!("term={}", q.term.unwrap_or_default()));
+        match crate::catalog::lookup(service, q.id, q.songs, q.term.as_deref().unwrap_or("")) {
+            Some(data) => json(req, &data),
+            None => hata(req, 502, "Could not reach the music catalog"),
         }
-        if let Ok(out) = cmd.output() {
-            if let Ok(data) = serde_json::from_slice::<Value>(&out.stdout) {
-                return json(
-                    req,
-                    if deezer {
-                        &data
-                    } else {
-                        &data["results"]
-                    },
-                );
-            }
-        }
-        hata(req, 502, "Could not reach the music catalog")
     });
 }
+
+#[derive(Deserialize)]
+pub(super) struct Find {
+    source: String,
+    term: String,
+    /// The page of this artist instead of a search
+    artist: Option<u64>,
+}
+
+/// New music on one service. The page asks each service by itself, so a slow one holds up
+/// nothing.
+pub(super) fn find(mut req: Request) {
+    let Ok(q) = govde_oku::<Find>(&mut req) else {
+        return hata(req, 400, "Invalid search");
+    };
+    if q.term.trim().is_empty() || q.term.len() > 1000 {
+        return hata(req, 400, "Invalid search");
+    }
+    thread::spawn(move || {
+        let found = match q.artist {
+            Some(id) => crate::catalog::artist(id, &q.term),
+            None => crate::catalog::find(&q.source, q.term.trim()),
+        };
+        match found {
+            Some(data) => json(req, &data),
+            None => hata(req, 502, "Could not reach this service"),
+        }
+    });
+}
+
 #[test]
 fn byte_ranges() {
     assert_eq!(range("bytes=2-5", 10), Some((2, 5)));

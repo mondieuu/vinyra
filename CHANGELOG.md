@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.5.0
+
+- **Search for new music:** the search bar also finds songs, albums and artists you do not have, on Deezer, Apple Music and YouTube Music. Pick songs with Ctrl+click or open a whole album and download from there. A small record turns while it searches. A song that several services have is shown once.
+- **Apple Music and Deezer links** work: albums and playlists.
+- The download box takes only playlist and album links, and songs copied in the Spotify desktop app. Single songs are found in the search bar. TXT files can no longer be dropped on the window.
+- **Songs copied in Spotify:** two songs with the same name are both listed, and songs from your computer are found by their name. A song that is in the list twice is named, and a link that could not be opened is counted, can be tried again and stays after the download.
+- **Songs to check:** when a match is not certain, the Download button is yellow and a window shows these songs before the download. Use the closest match, choose another version or remove them. The window closes after the last one, then Download starts the download, and an uncertain match is never downloaded under the wrong name.
+- The page of a single no longer offers to download the full album.
+- **Hide singles:** a switch beside the sorting of Albums hides albums that came out as a single. An album of which you only have one song stays.
+- **Play a selection:** select songs with Ctrl or Shift and press Play. Only those play, and shuffle and repeat stay among them.
+- The sound wave above the position bar is gone.
+- When the app window cannot be opened at once, Vinyra tries again for a few seconds instead of closing with an error.
+- Searching ignores capital and Turkish letters, apostrophes and dots. When nothing fits exactly, it also finds words with another ending or one wrong letter.
+- **Cancel one song:** click the turning download button beside a song, or right-click it. The other songs go on.
+- Album and playlist pages show their total time.
+- **Order of services** in Settings chooses whose covers and song details are used.
+- **Updates:** from this version on, Vinyra downloads its new version, puts it in the place of the old one and restarts, after you click Update. Versions up to 1.4.0 have to be replaced by hand once: download `Vinyra.exe` and put it in the place of the old one. Your library stays.
+- Click the cover of a playlist or album to see it in full quality. Click the cover of the playing song to enlarge it into the side panel.
+- An artist has one spelling everywhere, also when services write the name differently.
+- Albums with more than 25 songs are found completely on Deezer.
+- Changing the music folder asks what to do with Vinyra's `tools` folder: move it, or download the tools again in the new folder. Playlists come along either way.
+- The setting "Let me choose the version" is gone. "Find another version" is still in the right-click menu.
+- Files are named after the real song ("Artist - Title"), not after the words you typed. If the song's details are not known, the YouTube title is used.
+- Choosing two songs with the same search words, such as "Ahiyan" twice, no longer replaces the first song in the download list.
+- Albums with missing songs no longer show a blurry cover. The cover in your own files is used first, and online covers are loaded in the size that is shown.
+- Right-click a song and choose "Show in File Explorer" to see its file.
+- Switching between grid and list moves the corners and the orange border of the covers smoothly.
+- A song that is on two albums can be downloaded for both. Each album gets its own file with its own cover, and neither replaces the other.
+- Small covers use at most 256 MB on the disk. Covers of songs you no longer have are removed.
+- The list of known songs forgets old deleted files, and the browser part keeps at most 64 MB of online covers.
+- A minimized window gives back memory it does not need.
+- Covers of playlists are loaded in the size that is shown.
+- Album pages that were looked up in the last half hour open without asking the internet again.
+- A different recording with the same name no longer replaces the file you already have.
+
 ## 1.4.0
 
 - Vinyra no longer uses AppData. Playlists, likes, settings and covers are in `tools\data` inside your music folder. Files from older versions are moved there at the first start.

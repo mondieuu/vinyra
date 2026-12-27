@@ -616,45 +616,6 @@ button.albumLink,
   scale: 1.25;
 }
 
-/* The song as a sound wave while the position bar is held */
-#wave {
-  position: fixed;
-  z-index: 11;
-  /* Left and width follow the position bar, see showWave. */
-  bottom: calc(var(--bar) + 14px);
-  padding: 14px 20px 18px;
-  border-radius: 14px;
-  background: var(--yuzey);
-  box-shadow:
-    inset 0 0 0 1px var(--ayrac),
-    0 16px 44px #0009;
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-  translate: 0 10px;
-  transition:
-    opacity var(--motion),
-    translate var(--motion);
-}
-#wave.show {
-  opacity: 1;
-  translate: 0 0;
-}
-#wave > div {
-  margin-bottom: 12px;
-  color: var(--yazi2);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-#waveTime {
-  color: var(--yazi);
-  font-size: 20px;
-}
-#wave canvas {
-  display: block;
-  width: 100%;
-  height: 68px;
-}
 .timeline span {
   min-width: 4ch;
   text-align: center;
@@ -1000,6 +961,30 @@ button {
 }
 #library .card.line {
   gap: 12px;
+}
+/* The covers that move while grid and list are switched. The real ones wait. */
+#viewSwitch {
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+/* Above the panel's own color and below everything in it. */
+#viewPlates {
+  position: fixed;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+}
+#library.switching #playlists .art {
+  visibility: hidden;
+  box-shadow: none;
+}
+/* The one under the pointer grows after the switch, not behind the canvas. */
+#library.switching #playlists .card .art img {
+  --zoom: 1;
 }
 /* Rows with the same corners and gaps as the tabs above them. */
 #library:not(.grid) #playlists {
@@ -1418,6 +1403,7 @@ textarea,
 #contextMenu,
 #artwork,
 #confirm,
+#checkSongs,
 #versions {
   background: var(--yuzey);
   color: var(--yazi);
@@ -1452,6 +1438,7 @@ textarea,
 }
 #artwork,
 #confirm,
+#checkSongs,
 #versions {
   width: min(510px, 94vw);
   max-height: 90vh;
@@ -1469,7 +1456,8 @@ dialog h3 {
   margin: 20px 0 6px;
 }
 dialog small,
-#confirm p {
+#confirm p,
+#checkState {
   display: block;
   color: var(--yazi2);
   font-size: 13px;
@@ -2589,12 +2577,6 @@ body:has(#detail.homePage) {
   position: relative;
   overflow: hidden;
   margin-bottom: 16px;
-  outline: 2px dashed transparent;
-  outline-offset: -8px;
-  transition: outline-color var(--motion);
-}
-.fileOver #downloadHero {
-  outline-color: var(--accent);
 }
 :is(#downloadHero, #settingsPage) .art {
   width: 18%;
@@ -2817,7 +2799,7 @@ body:has(#detail.homePage) {
   justify-content: flex-end;
   gap: 4px;
 }
-.kap .act button {
+:is(.kap, #checkSongs) .act button {
   display: grid;
   place-items: center;
   width: 32px;
@@ -2830,7 +2812,7 @@ body:has(#detail.homePage) {
     background-color var(--motion),
     color var(--motion);
 }
-.kap .act button:hover {
+:is(.kap, #checkSongs) .act button:hover {
   background: var(--vurgu-zemin);
   color: var(--accent);
 }
@@ -3755,4 +3737,270 @@ html:not(.motionOff) #settingsHero.scanning .art svg {
   width: 42px;
   transform-origin: 0 0;
   pointer-events: none;
+}
+
+/* Found songs, albums and artists that are not in the library */
+.newMusic:not(:first-child) {
+  margin-top: 34px;
+}
+.newHead {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-height: 34px;
+  margin-bottom: 8px;
+}
+.newHead h2 {
+  margin: 0;
+  font-size: 22px;
+}
+:is(.newHead, .newMusic .shelfHead, #detail > .shelfHead) small {
+  color: var(--yazi2);
+  font-size: 13px;
+}
+.shelfOpen.opening {
+  opacity: 0.55;
+  cursor: progress;
+}
+/* A small record that turns while the search waits for an answer */
+.record {
+  flex: none;
+  display: inline-block;
+  width: 16px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  /* One even colour up to the edge keeps it round. Only a soft shine shows the turning. */
+  background:
+    radial-gradient(closest-side, #171413 0 14%, var(--accent) 20% 48%, #171413 54% 58%, #0000 64%),
+    conic-gradient(#85766f, #d3c5bf 12%, #85766f 25% 50%, #d3c5bf 62%, #85766f 75%);
+}
+html:not(.motionOff) .record {
+  animation: turnRecord 1100ms linear infinite;
+}
+@keyframes turnRecord {
+  to {
+    rotate: 1turn;
+  }
+}
+.newHead .record {
+  margin-right: 7px;
+  vertical-align: -3px;
+}
+#searchBox > .record {
+  width: 18px;
+  margin: 1px;
+  display: none;
+}
+#searchBox.searching > .record {
+  display: block;
+}
+#searchBox.searching > svg {
+  display: none;
+}
+/* Songs to check before a download */
+#baslat {
+  transition:
+    background-color var(--motion),
+    color var(--motion);
+}
+#baslat.warn {
+  background: var(--turuncu);
+  color: #2b1d09;
+}
+#checkSongs[open] {
+  display: flex;
+  flex-direction: column;
+}
+#checkSongs h2 {
+  margin-bottom: 6px;
+}
+#checkState .record {
+  margin-right: 8px;
+  vertical-align: -3px;
+}
+#checkRows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  margin: 10px -10px 0;
+}
+.checkSong {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.checkSong:hover {
+  background: var(--dolgu);
+}
+.checkSong .art {
+  width: 44px;
+  height: 44px;
+}
+.checkSong :is(b, small) {
+  display: block;
+  margin: 2px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.checkSong b {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.checkSong .check {
+  color: var(--turuncu);
+}
+/* The arrow becomes a cross, because a click cancels the download. */
+.getTrack.getting:enabled:hover path {
+  d: path("M7 7l10 10M7 17 17 7");
+}
+
+/* Covers in full quality */
+#detail .hero .art:has(img) {
+  cursor: zoom-in;
+}
+#coverView {
+  padding: 0;
+  border: 0;
+  background: none;
+  max-width: none;
+  max-height: none;
+  width: min(1000px, 90vw, 88vh);
+  overflow: hidden;
+  border-radius: 14px;
+  cursor: zoom-out;
+}
+#coverView .art {
+  display: grid;
+  width: 100%;
+  border-radius: 14px;
+}
+
+/* The cover of the playing song in the side panel */
+#nowArt {
+  display: none;
+}
+@media (min-width: 661px) {
+  body {
+    --nowArt: min(var(--rail) - 32px, 38vh);
+  }
+  .bigArt #nowArt {
+    display: grid;
+    place-items: center;
+    position: fixed;
+    /* Above the player, which it grows out of. */
+    z-index: 11;
+    left: 0;
+    bottom: var(--bar);
+    width: calc(var(--rail) - 1px);
+    height: calc(var(--nowArt) + 32px);
+    cursor: pointer;
+  }
+  #nowArt .art {
+    width: var(--nowArt);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px #0005;
+  }
+  .bigArt #library {
+    bottom: calc(var(--bar) + var(--nowArt) + 32px);
+  }
+  /* Continues the side panel below its lower edge. The moving one is under the player,
+     where the small cover grows. */
+  .bigArt #nowArt::before,
+  #nowGround {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--yuzey);
+    border-right: 1px solid var(--ayrac);
+    z-index: -1;
+  }
+  #nowGround {
+    position: fixed;
+    inset: auto auto var(--bar) 0;
+    z-index: 6;
+    width: var(--rail);
+  }
+  body:has(> #nowGround) #nowArt::before {
+    content: none;
+  }
+  body.bigArt #now .art {
+    display: none;
+  }
+}
+
+/* Order of services in Settings */
+#sourceOrder {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#sourceOrder li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 10px;
+  background: var(--dolgu);
+}
+#sourceOrder li > span {
+  flex: 1;
+}
+#sourceOrder li > b {
+  width: 2ch;
+  color: var(--yazi2);
+}
+#sourceOrder button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: none;
+  color: var(--yazi2);
+}
+#sourceOrder button:enabled:hover {
+  background: var(--vurgu-zemin);
+  color: var(--vurgu);
+}
+#sourceOrder svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A switch beside the sort buttons, with some room because it is not one of them */
+.orderBar .hideSingles {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 33px;
+  margin-right: 14px;
+  color: var(--yazi2);
+  font-size: 13px;
+  cursor: pointer;
+}
+/* Turns while the albums are looked up */
+.hideSingles:not(.checking) .record {
+  display: none;
+}
+.orderBar .hideSingles:hover {
+  color: var(--yazi);
+}
+#notices #updateBar[hidden] {
+  display: none;
+}
+#updateBar {
+  height: 6px;
+  border-radius: 99px;
+  background: linear-gradient(var(--accent) 0 0) 0 / var(--done) 100% no-repeat, var(--dolgu);
+  transition: --done 500ms linear;
 }

@@ -109,6 +109,27 @@ pub(super) fn save(index: &library::Medya) {
     }
 }
 
+/// Files that are gone are remembered, so they are recognized when they come back under another
+/// name. Only the newest ones, or the list would grow for ever.
+const GONE: usize = 500;
+
+/// `root` is the folder that was just read. Songs of other folders are left alone, because
+/// their drive may only be unplugged.
+pub(super) fn forget(index: &library::Medya, root: &std::path::Path, here: &HashSet<String>) {
+    let mut index = index.lock().unwrap();
+    let mut gone: Vec<_> = index
+        .iter()
+        .filter(|(id, r)| !here.contains(*id) && r.path.starts_with(root) && matches!(r.path.try_exists(), Ok(false)))
+        .map(|(id, r)| (r.modified, id.clone()))
+        .collect();
+    if gone.len() > GONE {
+        gone.sort_by(|a, b| b.cmp(a));
+        for (_, id) in &gone[GONE..] {
+            index.remove(id);
+        }
+    }
+}
+
 type Mark = (u64, SystemTime);
 
 /// Pairs files that are gone with new ones. Renaming and moving keep the size and the
@@ -175,6 +196,24 @@ pub(super) fn former() -> HashMap<String, Vec<String>> {
         former.entry(new.clone()).or_default().push(old.clone());
     }
     former
+}
+
+#[test]
+fn forgets_the_oldest_missing_files() {
+    let root = std::env::temp_dir().join("vinyra-not-there");
+    let index = library::Medya::default();
+    let song = |path: PathBuf, n: u64| Kayit {
+        path, format: Format::Mp3, modified: Some(UNIX_EPOCH + Duration::from_secs(n)), size: 1, tags: Default::default(),
+    };
+    for n in 0..GONE as u64 + 10 {
+        index.lock().unwrap().insert(n.to_string(), song(root.join(n.to_string()), n));
+    }
+    index.lock().unwrap().insert("other".into(), song(std::env::temp_dir().join("vinyra-other/x"), 0));
+    forget(&index, &root, &HashSet::from(["3".to_string()]));
+    let index = index.lock().unwrap();
+    assert_eq!(index.len(), GONE + 2);
+    assert!(index.contains_key("3") && index.contains_key("other") && index.contains_key("509"));
+    assert!(!index.contains_key("0"));
 }
 
 #[test]

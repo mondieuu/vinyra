@@ -73,6 +73,22 @@ fn save(dir: &Path, library: &Value) -> std::io::Result<()> {
     replace(&file, library.to_string().as_bytes())
 }
 
+/// The library and all its backups as they are on the disk. `None` when one cannot be read, so
+/// nothing is thought to be unused by mistake.
+pub(super) fn texts() -> Option<Vec<String>> {
+    let _lock = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = dir()?;
+    let mut texts = vec![std::fs::read_to_string(dir.join(FILE)).ok()?];
+    for n in 1..=BACKUPS {
+        match std::fs::read_to_string(backup(&dir, n)) {
+            Ok(text) => texts.push(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => return None,
+        }
+    }
+    Some(texts)
+}
+
 pub(super) fn send(req: Request) {
     let _lock = WRITING.lock().unwrap_or_else(|e| e.into_inner());
     match dir().map_or(Ok(None), |dir| load(&dir)) {

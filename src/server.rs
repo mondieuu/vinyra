@@ -39,6 +39,8 @@ struct Oge {
     /// Its own settings, because songs can join a running download with other ones.
     #[serde(skip)]
     ayarlar: Arc<Ayarlar>,
+    #[serde(skip)]
+    cancel: downloader::Cancel,
     dogrulama: Option<downloader::Dogrulama>,
     /// Library id of the finished file. The page plays the song with it.
     medya: Option<String>,
@@ -103,6 +105,8 @@ struct EslesmeIstek {
     song: Gorev,
     #[serde(default = "evet")]
     sansursuz: bool,
+    #[serde(default)]
+    sources: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +130,8 @@ struct BaslatIstek {
     otomatik_tekrar: bool,
     #[serde(default = "evet")]
     sansursuz: bool,
+    #[serde(default)]
+    sources: Vec<String>,
 }
 
 fn evet() -> bool {
@@ -135,6 +141,21 @@ fn evet() -> bool {
 #[derive(Deserialize)]
 struct KlasorIstek {
     klasor: String,
+}
+
+/// Songs of the running download that are not wanted any more.
+#[derive(Deserialize)]
+struct CancelRequest {
+    no: u64,
+    songs: Vec<usize>,
+}
+
+/// Another music folder. Without `move` this only asks whether tools are somewhere else.
+#[derive(Deserialize)]
+struct ToolsFolder {
+    klasor: String,
+    #[serde(rename = "move")]
+    bring: Option<bool>,
 }
 
 /// First-launch choices.
@@ -199,6 +220,7 @@ pub fn sunucuyu_baslat(yt_dlp_arg: Option<&str>, port: u16, uygulama_modu: bool)
     let url = format!("http://127.0.0.1:{port}/");
     // Only now, because another Vinyra that is open would still be using the files.
     crate::tools::prepare();
+    crate::updater::tidy();
 
     let uygulama = Arc::new(Uygulama {
         medya: Default::default(),
@@ -479,6 +501,8 @@ fn isle(app: &Uygulama, mut istek: Request) {
         (true, "/library.css") => yanit(istek, 200, "text/css", include_str!("library.css").into()),
         (false, "/api/kitaplik") => library::tara(app, istek),
         (false, "/api/katalog") => library::katalog(istek),
+        (false, "/api/find") => library::find(istek),
+        (true, "/search.js") => yanit(istek, 200, "text/javascript; charset=utf-8", include_str!("search.js").into()),
         (true, p) if p.starts_with("/medya/") => library::sun(app, istek, p),
         (true, "/icon.png") => {
             let tur = Header::from_bytes(&b"Content-Type"[..], &b"image/png"[..]).expect("baslik");
@@ -531,7 +555,7 @@ fn isle(app: &Uygulama, mut istek: Request) {
         },
         (false, "/api/match") => match govde_oku::<EslesmeIstek>(&mut istek) {
             Ok(mut i) => {
-                let settings = Ayarlar { sansursuz: i.sansursuz, ..ayarlar_taslagi(app) };
+                let settings = Ayarlar { sansursuz: i.sansursuz, sources: i.sources, ..ayarlar_taslagi(app) };
                 thread::spawn(move || {
                     crate::matcher::match_song(&settings, &mut i.song);
                     json(istek, &i.song);
@@ -578,6 +602,29 @@ fn isle(app: &Uygulama, mut istek: Request) {
             json(istek, &serde_json::json!({ "tamam": true }));
             thread::spawn(move || downloader::kill_trees(&running));
         }
+        (false, "/api/cancel") => match govde_oku::<CancelRequest>(&mut istek) {
+            Ok(i) => {
+                let running = {
+                    let mut d = app.durum.lock().unwrap();
+                    let mut songs = vec![];
+                    if d.calisiyor && d.no == i.no {
+                        for k in i.songs {
+                            let Some(o) = d.ogeler.get_mut(k) else { continue };
+                            if matches!(o.durum, "bekliyor" | "araniyor" | "indiriliyor" | "isleniyor") {
+                                o.durum = "iptal";
+                                o.yuzde = 0.0;
+                                o.mesaj.clear();
+                                songs.push(o.cancel.clone());
+                            }
+                        }
+                    }
+                    downloader::cancel_jobs(&songs)
+                };
+                json(istek, &serde_json::json!({ "tamam": true }));
+                thread::spawn(move || downloader::kill_trees(&running));
+            }
+            Err(e) => hata(istek, 400, &e),
+        },
         (false, "/api/temizle") => {
             let mut d = app.durum.lock().unwrap();
             if !d.calisiyor {
@@ -587,6 +634,10 @@ fn isle(app: &Uygulama, mut istek: Request) {
             drop(d);
             json(istek, &serde_json::json!({ "tamam": true }))
         }
+        (false, "/api/show") => match govde_oku::<String>(&mut istek) {
+            Ok(id) => library::show_file(app, istek, &id),
+            Err(e) => hata(istek, 400, &e),
+        },
         (false, "/api/klasor-ac") => match govde_oku::<KlasorIstek>(&mut istek) {
             Ok(i) => {
                 let klasor = PathBuf::from(i.klasor.trim());
@@ -618,6 +669,32 @@ fn isle(app: &Uygulama, mut istek: Request) {
             let k = app.kurulum.lock().unwrap().clone();
             json(istek, &k)
         }
+        (false, "/api/tools-folder") => match govde_oku::<ToolsFolder>(&mut istek) {
+            Ok(i) => {
+                let folder = PathBuf::from(i.klasor.trim());
+                if !folder.is_absolute() {
+                    return hata(istek, 400, "Choose a full folder path, such as D:\\Music.");
+                }
+                let Some(bring) = i.bring else {
+                    return json(istek, &serde_json::json!({ "tools": crate::tools::elsewhere(&folder) }));
+                };
+                let (state, tools) = (Arc::clone(&app.durum), Arc::clone(&app.araclar));
+                // Copying to another drive takes a moment.
+                thread::spawn(move || {
+                    // No download and no update of the tools starts before this is done.
+                    let _lock = GUNCELLEME.lock().unwrap_or_else(|e| e.into_inner());
+                    if state.lock().unwrap().calisiyor {
+                        return hata(istek, 409, "Songs are still downloading. Change the folder when they are done.");
+                    }
+                    if let Err(e) = crate::tools::change_dir(&folder, bring) {
+                        return hata(istek, 400, &e);
+                    }
+                    *tools.lock().unwrap() = downloader::araclari_bul(None);
+                    json(istek, &serde_json::json!({ "tamam": true }))
+                });
+            }
+            Err(e) => hata(istek, 400, &e),
+        },
         (false, "/api/kur") => match govde_oku::<KurIstek>(&mut istek) {
             Ok(i) => {
                 let klasor = PathBuf::from(i.klasor.trim());
@@ -639,6 +716,34 @@ fn isle(app: &Uygulama, mut istek: Request) {
             }
             Err(e) => hata(istek, 400, &e),
         },
+        (false, "/api/update") => {
+            crate::updater::install(Arc::clone(&app.guncelleme));
+            json(istek, &serde_json::json!({ "tamam": true }))
+        }
+        // Only when nothing is downloading: the page asks again after that.
+        (false, "/api/restart") => {
+            let busy = {
+                let mut d = app.durum.lock().unwrap();
+                let busy = d.calisiyor;
+                // No download may start any more.
+                d.durdur_istendi |= !busy;
+                busy
+            };
+            if busy {
+                return hata(istek, 409, "Songs are still downloading. Try again when they are done.");
+            }
+            playing::save();
+            match crate::updater::start_new() {
+                Ok(()) => {
+                    json(istek, &serde_json::json!({ "tamam": true }));
+                    thread::spawn(|| {
+                        thread::sleep(Duration::from_millis(300));
+                        std::process::exit(0);
+                    });
+                }
+                Err(e) => hata(istek, 500, &e),
+            }
+        }
         (false, "/api/release") => {
             tarayici_ac(crate::updater::PAGE);
             json(istek, &serde_json::json!({ "tamam": true }))
@@ -669,6 +774,7 @@ fn ayarlar_taslagi(app: &Uygulama) -> Ayarlar {
         dry_run: false,
         arsiv: true,
         sansursuz: true,
+        sources: Vec::new(),
     }
 }
 
@@ -682,9 +788,13 @@ struct Baslayan {
 /// Is it the same song, saved as the same file? Then it is not downloaded twice.
 fn same_song(o: &Oge, song: &Gorev, ayarlar: &Ayarlar) -> bool {
     let g = &o.gorev;
+    // The same song on two albums is two files.
+    let album = |g: &Gorev| g.album_track.as_ref().map(|t| t.album.to_lowercase());
     g.format == song.format
+        && album(g) == album(song)
         && g.arama == song.arama
         && g.kaynak == song.kaynak
+        && (g.spotify.is_none() || song.spotify.is_none() || g.spotify == song.spotify)
         && o.ayarlar.output == ayarlar.output
         && (song.video.is_none() || g.video.is_none() || g.video == song.video)
 }
@@ -730,13 +840,16 @@ fn baslat(app: &Uygulama, istek: BaslatIstek) -> Result<Baslayan> {
         output: klasor.clone(),
         ses_kalite,
         sansursuz: istek.sansursuz,
+        sources: istek.sources,
         ..ayarlar_taslagi(app)
     };
 
     for task in &mut gorevler {
         if let Some(id) = istek.versions.get(&task.arama).filter(|id| downloader::video_id(id)) {
             task.video = Some(id.clone());
-            if let Some(name) = &mut task.dosya_adi {
+            // A typed name is replaced by the real one once the song is known.
+            let typed = downloader::typed_name(task);
+            if let Some(name) = task.dosya_adi.as_mut().filter(|_| !typed) {
                 if ayarlar.output.join(format!("{name}.{}", task.format.ext())).exists() {
                     name.push_str(&format!(" [{id}]"));
                 }
@@ -819,6 +932,7 @@ fn oge_yap(g: &Gorev, ayarlar: &Arc<Ayarlar>) -> Oge {
         yol: None,
         id: String::new(),
         ayarlar: Arc::clone(ayarlar),
+        cancel: Default::default(),
         dogrulama: None,
         medya: None,
     }
@@ -1034,10 +1148,10 @@ fn tur_calistir(durum: &Arc<Mutex<Durum>>, medya: &library::Medya, paralel: usiz
                     d.ogeler.iter_mut().enumerate().find(|(_, o)| o.durum == "bekliyor").map(|(i, o)| {
                         o.durum = "araniyor";
                         busy.fetch_add(1, Ordering::SeqCst);
-                        (i, toplam, Arc::clone(&o.ayarlar), Busy(Arc::clone(&busy)))
+                        (i, toplam, Arc::clone(&o.ayarlar), o.cancel.clone(), Busy(Arc::clone(&busy)))
                     })
                 };
-                let Some((i, toplam, ayarlar, _busy)) = next else {
+                let Some((i, toplam, ayarlar, cancel, _busy)) = next else {
                     if busy.load(Ordering::SeqCst) == 0 {
                         break;
                     }
@@ -1045,21 +1159,56 @@ fn tur_calistir(durum: &Arc<Mutex<Durum>>, medya: &library::Medya, paralel: usiz
                     thread::sleep(Duration::from_millis(250));
                     continue;
                 };
+                downloader::work_on(&cancel);
                 let mut gorev = durum.lock().unwrap().ogeler[i].gorev.clone();
+                let asked = gorev.clone();
                 crate::matcher::match_song(&ayarlar, &mut gorev);
-                guncelle(&durum, i, |o| o.gorev = gorev.clone());
+                // Another song under this name would be worse than none. The next try searches again.
+                let nothing = gorev.video.is_none() && gorev.kaynak.is_none() && !gorev.arama.contains("://");
+                if gorev.unsure || nothing {
+                    if !downloader::is_cancelled(&cancel) {
+                        guncelle(&durum, i, |o| if o.durum == "araniyor" {
+                            o.durum = "hata";
+                            o.mesaj = match &gorev.found {
+                                Some(name) => format!("Not found on YouTube. The closest match is {name}"),
+                                None => "Not found on YouTube".into(),
+                            };
+                            o.gorev = Gorev { video: None, matched: false, unsure: true, found: gorev.found.clone(), ..asked };
+                        });
+                    }
+                    continue;
+                }
+                let gorev_format = gorev.format;
+                {
+                    // Named while the list is locked, so two songs never get the same file.
+                    let mut d = durum.lock().unwrap();
+                    downloader::name_after_song(&ayarlar, &mut gorev, |name| {
+                        d.ogeler.iter().enumerate().any(|(k, o)| {
+                            k != i
+                                && matches!(o.durum, "araniyor" | "indiriliyor" | "isleniyor" | "dogrulaniyor")
+                                && o.gorev.format == gorev_format
+                                && o.ayarlar.output == ayarlar.output
+                                && o.gorev.dosya_adi.as_ref().is_some_and(|n| n.to_lowercase() == name.to_lowercase())
+                        })
+                    });
+                    d.ogeler[i].gorev = gorev.clone();
+                }
                 let gorev = &gorev;
                 let pass = gate.enter();
                 if durdur_istendi_mi(&durum) {
                     guncelle(&durum, i, |o| o.durum = "iptal");
                     break;
                 }
+                // It is marked already, and may have been added again since.
+                if downloader::is_cancelled(&cancel) {
+                    continue;
+                }
 
                 let ilerleme = |y: f32| {
                     if y >= 100.0 {
                         pass.leave();
                     }
-                    guncelle(&durum, i, |o| if o.durum != "iptal" {
+                    guncelle(&durum, i, |o| if o.durum != "iptal" && !downloader::is_cancelled(&cancel) {
                         o.yuzde = y;
                         o.durum = if y >= 100.0 { "isleniyor" } else { "indiriliyor" };
                     })
@@ -1095,6 +1244,7 @@ fn tur_calistir(durum: &Arc<Mutex<Durum>>, medya: &library::Medya, paralel: usiz
                         o.medya = downloader::beklenen_yol(&ayarlar, gorev)
                             .and_then(|yol| library::add(&medya, &yol, gorev.format));
                     }),
+                    Sonuc::Hata(_) if downloader::is_cancelled(&cancel) => {}
                     Sonuc::Hata(_) if durdur_istendi_mi(&durum) => guncelle(&durum, i, |o| {
                         o.durum = "iptal";
                         o.yuzde = 0.0;

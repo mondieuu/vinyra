@@ -64,6 +64,8 @@ pub struct Ayarlar {
     pub arsiv: bool,
     /// Sansursuz (explicit) surumu ara; kapaliysa ilk YouTube sonucu
     pub sansursuz: bool,
+    /// The services in the order their covers and details are used. Empty leaves it to Vinyra.
+    pub sources: Vec<String>,
 }
 
 /// Most songs that download at the same time.
@@ -81,7 +83,7 @@ pub struct SongInfo {
     pub duration: u32,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AlbumTrack {
     pub album: String,
     pub album_artist: String,
@@ -97,7 +99,7 @@ pub struct AlbumTrack {
 }
 
 /// Covers are fetched only from these image servers.
-fn catalog_cover_url(url: &str) -> bool {
+pub fn catalog_cover_url(url: &str) -> bool {
     url.strip_prefix("https://")
         .and_then(|rest| rest.split_once('/'))
         .is_some_and(|(host, _)| {
@@ -216,7 +218,7 @@ pub struct Gorev {
 }
 
 impl Gorev {
-    fn new(format: Format) -> Self {
+    pub fn new(format: Format) -> Self {
         Gorev {
             album_track: None, satir: String::new(), arama: String::new(), format, dosya_adi: None,
             playlist: false, baslik: None, kaynak: None, duration: 0, spotify: None, platform: None, info: None,
@@ -315,6 +317,9 @@ pub fn playlist_mi(s: &str) -> bool {
     if spotify_coz(s).is_some() {
         return true;
     }
+    if crate::catalog::is_link(s) {
+        return true;
+    }
     if !link_mi(s) {
         return false;
     }
@@ -354,6 +359,9 @@ pub struct ListeBilgisi {
 pub fn playlisti_ac(ayarlar: &Ayarlar, gorev: &Gorev) -> std::result::Result<Acilim, String> {
     if let Some((tur, id)) = spotify_coz(&gorev.arama) {
         return spotify_ac(gorev, tur, &id);
+    }
+    if crate::catalog::is_link(&gorev.arama) {
+        return crate::catalog::open(gorev);
     }
     youtube_playlist_ac(ayarlar, gorev)
 }
@@ -535,7 +543,8 @@ fn spotify_ac(gorev: &Gorev, tur: &str, id: &str) -> std::result::Result<Acilim,
     for SpotifySong { artist: sanatci, title: sarki, id: track_id, duration } in &sarkilar_ham {
         let ilk_sanatci = sanatci.split(',').next().unwrap_or("").trim();
         let arama = format!("{ilk_sanatci} {sarki}").trim().to_string();
-        if arama.is_empty() || sarkilar.iter().any(|s| s.arama == arama) {
+        // Two recordings with the same name are both kept, the same one is listed once.
+        if arama.is_empty() || sarkilar.iter().any(|s| s.arama == arama && s.spotify == *track_id) {
             continue;
         }
         let gorunen = if sanatci.is_empty() { sarki.clone() } else { format!("{sanatci} - {sarki}") };
@@ -554,7 +563,11 @@ fn spotify_ac(gorev: &Gorev, tur: &str, id: &str) -> std::result::Result<Acilim,
             }),
             spotify: track_id.clone(),
             platform: Some("spotify".into()),
-            satir: format!("{arama} {}", gorev.format.ext()),
+            // Tells songs with the same name apart.
+            satir: match track_id {
+                Some(id) => format!("spotify:track:{id} {}", gorev.format.ext()),
+                None => format!("{arama} {}", gorev.format.ext()),
+            },
             arama,
             dosya_adi: Some(dosya_adi_temizle(&gorunen)).filter(|s| !s.is_empty()),
             baslik: Some(gorunen),
@@ -801,7 +814,35 @@ fn winget_araci(ad: &str) -> Option<PathBuf> {
 /// Programs started for the current download, so Stop can end them at once.
 struct Jobs {
     stopped: bool,
-    running: Vec<u32>,
+    running: Vec<(u32, Option<Cancel>)>,
+}
+
+/// Says that one song is no longer wanted, while the others go on.
+pub type Cancel = std::sync::Arc<std::sync::atomic::AtomicBool>;
+
+thread_local! {
+    /// The song this thread works on
+    static CURRENT: std::cell::RefCell<Option<Cancel>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn work_on(song: &Cancel) {
+    CURRENT.with(|c| *c.borrow_mut() = Some(song.clone()));
+}
+
+pub fn is_cancelled(song: &Cancel) -> bool {
+    song.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Blocks new programs for these songs and answers with the ones to end.
+pub fn cancel_jobs(songs: &[Cancel]) -> Vec<u32> {
+    let jobs = jobs();
+    for song in songs {
+        song.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    jobs.running.iter()
+        .filter(|(_, own)| own.as_ref().is_some_and(is_cancelled))
+        .map(|(pid, _)| *pid)
+        .collect()
 }
 
 static JOBS: Mutex<Jobs> = Mutex::new(Jobs { stopped: false, running: Vec::new() });
@@ -814,7 +855,7 @@ fn jobs() -> std::sync::MutexGuard<'static, Jobs> {
 pub fn stop_jobs() -> Vec<u32> {
     let mut jobs = jobs();
     jobs.stopped = true;
-    jobs.running.clone()
+    jobs.running.iter().map(|(pid, _)| *pid).collect()
 }
 
 pub fn allow_jobs() {
@@ -822,7 +863,7 @@ pub fn allow_jobs() {
 }
 
 fn stopped() -> bool {
-    jobs().stopped
+    jobs().stopped || CURRENT.with(|c| c.borrow().as_ref().is_some_and(is_cancelled))
 }
 
 /// Ends these programs and everything they started (yt-dlp runs FFmpeg).
@@ -842,9 +883,10 @@ struct Running(u32);
 
 impl Running {
     fn add(pid: u32) -> Self {
+        let own = CURRENT.with(|c| c.borrow().clone());
         let mut jobs = jobs();
-        jobs.running.push(pid);
-        let late = jobs.stopped;
+        let late = jobs.stopped || own.as_ref().is_some_and(is_cancelled);
+        jobs.running.push((pid, own));
         drop(jobs);
         if late {
             kill_trees(&[pid]);
@@ -855,7 +897,7 @@ impl Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        jobs().running.retain(|pid| *pid != self.0);
+        jobs().running.retain(|(pid, _)| *pid != self.0);
     }
 }
 
@@ -960,7 +1002,8 @@ pub fn indir(ayarlar: &Ayarlar, gorev: &Gorev, ilerleme: &(dyn Fn(f32) + Sync)) 
     if zaten_inmis(ayarlar, gorev, &hedef) {
         return Sonuc::ZatenVar;
     }
-    let tags = gorev.tags().filter(|_| !ayarlar.dry_run);
+    let tags = gorev.tags()
+        .filter(|_| !ayarlar.dry_run);
     // With an official cover there is no need for a YouTube thumbnail. It is fetched while
     // the song downloads, so the song does not wait for it.
     let official = tags.as_ref().and_then(|track| track.cover.as_deref()).filter(|url| catalog_cover_url(url));
@@ -1025,9 +1068,96 @@ fn zaten_inmis(ayarlar: &Ayarlar, gorev: &Gorev, hedef: &str) -> bool {
     let Some(id) = hedef.split_once("watch?v=").and_then(|(_, rest)| rest.get(..11)).filter(|id| video_id(id)) else {
         return false;
     };
-    beklenen_yol(ayarlar, gorev).is_some_and(|yol| yol.is_file())
-        && std::fs::read_to_string(arsiv_yolu(ayarlar, gorev.format))
-            .is_ok_and(|log| log.lines().any(|l| l.split_whitespace().nth(1) == Some(id)))
+    beklenen_yol(ayarlar, gorev).is_some_and(|yol| yol.is_file()) && archived(ayarlar, gorev.format, id)
+}
+
+/// Is this video on the list of downloaded songs?
+fn archived(ayarlar: &Ayarlar, format: Format, id: &str) -> bool {
+    std::fs::read_to_string(arsiv_yolu(ayarlar, format))
+        .is_ok_and(|log| log.lines().any(|l| l.split_whitespace().nth(1) == Some(id)))
+}
+
+/// Is the file name only what was typed (or missing, for a link)? Songs from albums and
+/// playlists already have their real name.
+pub fn typed_name(gorev: &Gorev) -> bool {
+    gorev.album_track.is_none() && gorev.kaynak.is_none() && gorev.spotify.is_none()
+        && gorev.dosya_adi.as_ref().is_none_or(|name| *name == dosya_adi_yap(&gorev.arama))
+}
+
+/// The YouTube video a downloaded song came from, and its album. Downloads keep the link of
+/// the video in the tags.
+pub fn source_of(path: &Path) -> (Option<String>, Option<String>) {
+    use lofty::prelude::{Accessor, TaggedFileExt};
+    let Ok(file) = lofty::read_from_path(path) else { return (None, None) };
+    let video = file.tags().iter().flat_map(|tag| tag.items()).find_map(|item| {
+        let text = item.value().text().or_else(|| item.value().locator())?;
+        let id = text.split_once("watch?v=")?.1.get(..11)?;
+        video_id(id).then(|| id.to_string())
+    });
+    let album = file.tags().iter().find_map(|tag| tag.album().map(|name| name.to_string()));
+    (video, album)
+}
+
+/// Names the file after the song that was found, not after the words that were typed.
+/// `busy` tells whether another download is writing a file with that name right now.
+pub fn name_after_song(ayarlar: &Ayarlar, gorev: &mut Gorev, busy: impl Fn(&str) -> bool) {
+    let typed = typed_name(gorev);
+    let real = match &gorev.info {
+        _ if !typed => gorev.dosya_adi.clone().unwrap_or_default(),
+        Some(i) if !i.title.is_empty() && !i.artist.is_empty() => format!("{} - {}", i.artist, i.title),
+        Some(i) if !i.title.is_empty() => i.title.clone(),
+        _ => gorev.baslik.clone().unwrap_or_default(),
+    };
+    let real = dosya_adi_temizle(&real);
+    let file = |name: &str| ayarlar.output.join(format!("{name}.{}", gorev.format.ext()));
+    let exists = |name: &str| file(name).is_file();
+    let id = gorev.video.as_deref().unwrap_or("");
+    // Tried again: it has its own name already.
+    if !id.is_empty() && real.ends_with(&format!("[{id}]")) {
+        return;
+    }
+    if real.is_empty() {
+        // Nothing is known about the song: yt-dlp uses the title of the video.
+        gorev.dosya_adi = None;
+        return;
+    }
+    let have = !id.is_empty() && archived(ayarlar, gorev.format, id);
+    // Downloaded before under its old name: that file is found again, not downloaded twice.
+    if have && !exists(&real) && gorev.dosya_adi.as_deref().is_none_or(exists) {
+        return;
+    }
+    // Another recording with the same name is kept, and so is the same song of another album:
+    // each album has its own file, with its own cover.
+    let wanted = gorev.album_track.as_ref().map(|t| t.album.trim()).filter(|a| !a.is_empty());
+    let free = |name: &str| {
+        if busy(name) {
+            return false;
+        }
+        if !exists(name) {
+            return true;
+        }
+        let (video, album) = source_of(&file(name));
+        let same_album = match (wanted, &album) {
+            (Some(wanted), Some(album)) => wanted.to_lowercase() == album.trim().to_lowercase(),
+            _ => true,
+        };
+        same_album && video.map_or(have, |video| video == id)
+    };
+    let own = format!("{real} [{id}]");
+    let with_album = wanted.map(|album| dosya_adi_temizle(&format!("{real} ({album})")));
+    let name = if id.is_empty() || (!exists(&own) && free(&real)) {
+        real
+    } else {
+        with_album.filter(|name| free(name)).unwrap_or(own)
+    };
+    gorev.dosya_adi = Some(name);
+}
+
+/// Downloaded before, but not as this file: the same video belongs to another album too, or
+/// the file was renamed. yt-dlp would skip it because of its archive.
+fn needed_again(ayarlar: &Ayarlar, gorev: &Gorev) -> bool {
+    gorev.video.as_deref().is_some_and(|id| archived(ayarlar, gorev.format, id))
+        && beklenen_yol(ayarlar, gorev).is_some_and(|file| !file.is_file())
 }
 
 fn gecici_hata_mi(mesaj: &str) -> bool {
@@ -1592,7 +1722,7 @@ fn muzik_sec(adaylar: &[MuzikAdayi]) -> Option<MuzikAdayi> {
         .cloned()
 }
 
-fn yuzde_kodla(s: &str) -> String {
+pub fn yuzde_kodla(s: &str) -> String {
     let mut sonuc = String::new();
     for b in s.bytes() {
         if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
@@ -1890,7 +2020,7 @@ fn arguman_olustur(ayarlar: &Ayarlar, gorev: &Gorev, hedef: &str, thumbnail: boo
         ekle(&["--ffmpeg-location", &ff.to_string_lossy()]);
     }
 
-    if ayarlar.arsiv {
+    if ayarlar.arsiv && !needed_again(ayarlar, gorev) {
         ekle(&[
             "--download-archive",
             &arsiv_yolu(ayarlar, gorev.format).to_string_lossy(),
@@ -2077,7 +2207,7 @@ mod testler {
     fn m4a_prefers_native_aac() {
         let settings = Ayarlar {
             yt_dlp: "yt-dlp".into(), ffmpeg: None, output: PathBuf::new(), ses_kalite: "0".into(),
-            dry_run: false, arsiv: false, sansursuz: false,
+            dry_run: false, arsiv: false, sansursuz: false, sources: Vec::new()
         };
         let selector = |line: &str| {
             let task = satiri_coz(line, Format::Mp3, Isim::Liste).unwrap();
@@ -2152,6 +2282,82 @@ mod testler {
             "id": "IfMRGeBCpFU", "title": "Sorun Var", "channel": "Sagopa Kajmer", "duration": 3838,
         })]);
         assert_eq!(ascii_json(&serde_json::json!({"q": "ş😀"})), r#"{"q":"\u015f\ud83d\ude00"}"#);
+    }
+
+    #[test]
+    fn files_are_named_after_the_song() {
+        let output = std::env::temp_dir().join(format!("vinyra-names-{}", std::process::id()));
+        std::fs::create_dir_all(&output).unwrap();
+        let settings = Ayarlar {
+            yt_dlp: String::new(), ffmpeg: None, output: output.clone(), ses_kalite: "0".into(),
+            dry_run: false, arsiv: true, sansursuz: true, sources: Vec::new()
+        };
+        let song = |typed: &str| {
+            let mut g = satiri_coz(typed, Format::Opus, Isim::Liste).unwrap();
+            g.video = Some("vrw5Je0f5qs".into());
+            g.info = Some(SongInfo { title: "Sorun Var".into(), artist: "Sagopa Kajmer".into(), ..Default::default() });
+            g
+        };
+        let name = |mut g: Gorev, busy: bool| {
+            name_after_song(&settings, &mut g, |_| busy);
+            g.dosya_adi
+        };
+        let real = Some("Sagopa Kajmer - Sorun Var".to_string());
+        assert_eq!(name(song("sorun var sagopa"), false), real);
+        assert_eq!(name(song("https://youtu.be/vrw5Je0f5qs"), false), real);
+
+        // Without details the title of the video is used.
+        let mut plain = song("sorun var sagopa");
+        plain.info = None;
+        assert_eq!(name(plain.clone(), false), None);
+        plain.baslik = Some("Sorun Var?".into());
+        assert_eq!(name(plain, false).as_deref(), Some("Sorun Var"));
+
+        // Names from playlists stay.
+        let mut listed = song("sorun var sagopa");
+        listed.dosya_adi = Some("My Name".into());
+        assert_eq!(name(listed, false).as_deref(), Some("My Name"));
+
+        // A different recording with the same name is not overwritten.
+        let other = Some("Sagopa Kajmer - Sorun Var [vrw5Je0f5qs]".to_string());
+        assert_eq!(name(song("sorun var sagopa"), true), other);
+        let file = output.join("Sagopa Kajmer - Sorun Var.opus");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(name(song("sorun var sagopa"), false), other);
+        // Also when it comes from an album or a playlist.
+        let mut listed = song("sorun var sagopa");
+        listed.dosya_adi = real.clone();
+        assert_eq!(name(listed, false), other);
+        arsive_ekle(&settings, Format::Opus, "vrw5Je0f5qs");
+        assert_eq!(name(song("sorun var sagopa"), false), real);
+
+        // The same song of another album gets a file of its own, also from the same video.
+        let on_album = |album: &str| {
+            let mut g = song("sorun var sagopa");
+            g.dosya_adi = real.clone();
+            g.album_track = Some(AlbumTrack {
+                album: album.into(), album_artist: "Sagopa Kajmer".into(), title: "Sorun Var".into(),
+                artist: "Sagopa Kajmer".into(), track: 1, disc: 1, cover: None, duration: 0,
+            });
+            g
+        };
+        let mut wav = b"RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x08\0\0\0".to_vec();
+        wav.extend([0; 8]);
+        let single = output.join("Sagopa Kajmer - Sorun Var.wav");
+        std::fs::write(&single, wav).unwrap();
+        on_album("Sorun Var").tags().unwrap().write(&single, None).unwrap();
+        arsive_ekle(&settings, Format::Wav, "vrw5Je0f5qs");
+        let as_wav = |album: &str| Gorev { format: Format::Wav, ..on_album(album) };
+        assert_eq!(name(as_wav("Sorun Var"), false), real);
+        let second = name(as_wav("Kalp Hastası"), false);
+        assert_eq!(second.as_deref(), Some("Sagopa Kajmer - Sorun Var (Kalp Hastası)"));
+        assert!(needed_again(&settings, &Gorev { dosya_adi: second, ..as_wav("Kalp Hastası") }));
+        assert!(!needed_again(&settings, &as_wav("Sorun Var")));
+
+        // A file from an older version is found under its old name.
+        std::fs::rename(&file, output.join("Sorun Var Sagopa.opus")).unwrap();
+        assert_eq!(name(song("sorun var sagopa"), false).as_deref(), Some("Sorun Var Sagopa"));
+        std::fs::remove_dir_all(output).unwrap();
     }
 
     #[test]

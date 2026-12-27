@@ -11,6 +11,7 @@
 mod server;
 mod updater;
 mod tools;
+mod catalog;
 mod downloader;
 mod matcher;
 mod window;
@@ -75,6 +76,10 @@ struct Args {
     #[arg(long = "first-result", alias = "ilk-sonuc")]
     ilk_sonuc: bool,
 
+    /// Used by an update: waits until the old Vinyra has closed
+    #[arg(long, hide = true)]
+    after: Option<u32>,
+
     /// Port for the interface
     #[arg(long, default_value_t = 7878)]
     port: u16,
@@ -91,6 +96,9 @@ struct Args {
 fn main() {
     let konsol = window::konsola_baglan();
     let args = Args::parse();
+    if let Some(id) = args.after {
+        window::wait_for(id);
+    }
     let sonuc = match &args.liste {
         Some(_) => komut_satiri(args),
         None if args.tarayici || args.no_browser => {
@@ -162,6 +170,7 @@ fn komut_satiri(args: Args) -> Result<()> {
         dry_run: args.dry_run,
         arsiv: !args.no_archive,
         sansursuz: !args.ilk_sonuc,
+        sources: Vec::new(),
     };
 
     match downloader::ytdlp_surumu(&ayarlar.yt_dlp) {

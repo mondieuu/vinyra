@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 24 December 2026
+Last updated: 28 December 2026
 
 Vinyra should let you find a song, get the right recording with good details, and play it offline from one library. The player must stay quick even when an online service is slow or down.
 
@@ -12,31 +12,29 @@ Vinyra should let you find a song, get the right recording with good details, an
 | --- | --- |
 | Player and library | Done |
 | Playlists, likes, undo, backups | Done |
-| Downloads from YouTube and Spotify | Done. Spotify links stop at 100 songs, the rest can be pasted. |
+| Downloads from YouTube, Spotify, Apple Music and Deezer links | Done. Spotify links stop at 100 songs, the rest can be pasted. Apple Music and Deezer are new in 1.5.0. |
 | Album pages and missing songs | Done |
+| Limits for every cache, and a library of 10,000 songs | Done, see [PERFORMANCE.md](PERFORMANCE.md) |
 | First-launch setup and tools folder | New in 1.3.0 |
 | Portable exe as the only download | New in 1.3.0 |
-| Automatic app updates | Removed with the installer. The app shows when a new version is out. |
+| Search for new music, order of services, playing a selection, hiding singles, large covers | New in 1.5.0 |
+| Automatic app updates | Vinyra replaces its own exe after asking. New in 1.5.0, first used by the version after it. |
 
 ## Known limits
 
 - The exe is not signed, so Windows warns the first time it is opened.
 - 1.2.0 and 1.2.1 cannot update themselves to 1.3.0.
 - A music folder inside OneDrive also uploads the `tools` folder. Choose another folder to avoid that.
+- Spotify has no open search, so the search bar asks Deezer, Apple Music and YouTube Music. Spotify links work as before.
+- Apple Music allows about 20 questions in a minute. After that its results are missing for a moment.
+- Versions up to 1.4.0 still have to be replaced by hand once.
 - YouTube changes often. When downloads stop working, a yt-dlp update usually fixes it.
 - Automated tests do not cover real sound, real downloads or how animations look.
 
 ## Next
 
-1. **Connect Spotify.** Read playlists of any length from only their link, through Spotify's official connection. It needs a Spotify Premium account and a free Client ID.
-2. **Portable updates.** Let Vinyra replace its own exe after asking.
-3. **Large libraries.** Test 10,000 files in mixed formats with different covers, and memory after long use.
-4. **Library export.** Move playlists, likes and chosen covers to another computer.
-5. **Sidebar choices.** Choose which tabs are shown and in what order.
-6. **Order of sources.** Choose which service comes first for covers and song details.
-7. **New songs in search.** Show songs you do not have in the search bar and download them there.
-8. **More links.** Apple Music and Deezer.
-9. **More languages.**
+1. **Library export.** Move playlists, likes and chosen covers to another computer.
+2. **More languages.**
 
 An iPhone version was looked at and set aside for now.
 

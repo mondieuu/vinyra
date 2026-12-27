@@ -31,30 +31,30 @@ Vinyra needs Windows 10 or 11 (64-bit) and Microsoft's **WebView2**, which they 
 
 **Do not delete the `tools` folder** if you want to keep your playlists and likes. Vinyra puts nothing in AppData; only the place of the `tools` folder is remembered in the registry, under `HKEY_CURRENT_USER\Software\Vinyra`. Versions up to 1.3.3 used AppData. Newer ones move those files into `tools\data` at the first start and remove the old folders.
 
-Changing the music folder in Settings moves no files, and the tools stay where they are.
+Changing the music folder in Settings does not move your songs. Vinyra asks what to do with its `tools` folder: **Move and restart** takes it along, **Download again** gets new tools in the new folder. Your playlists come along either way, at the next start, so do not delete the old folder before that. If the new folder already has a Vinyra library, that one is kept as `tools\data-old-1`.
 
-**Updates:** the tools update themselves in the background. When a new Vinyra is out, the app says so and opens the release page. Replace the old exe with the new one; your library stays. **To remove Vinyra**, delete the exe and the folders above that you no longer want.
+**Updates:** the tools update themselves in the background. When a new Vinyra is out, the app asks, replaces its own exe and restarts; your library stays. Versions up to 1.4.0 have to be replaced by hand once. **To remove Vinyra**, delete the exe and the folders above that you no longer want.
 
 **Coming from 1.2?** That version had an installer and does not update to this one by itself. Download the exe, then uninstall the old version in Windows Settings. If you use its copies of yt-dlp and FFmpeg, Vinyra then asks to download them again.
 
 ## Download songs
 
-1. Open **Downloads** with the button beside the search bar. Paste a link or type a song, then press Enter. You can paste many lines at once or drop a TXT file on the window.
-2. Check the list. **Ready** means title, artist and duration fit. **Check** means the closest match may be another song. The buttons beside the status choose another version or remove the song.
+1. Open **Downloads** with the button beside the search bar. Paste the link of a playlist or album, then press Enter. Songs selected in the Spotify desktop app with Ctrl+A and copied with Ctrl+C can be pasted too. For any other single song, type its name in the **search bar** and download it from there.
+2. Check the list. **Ready** means title, artist and duration fit. **Check** means the closest match may be another song. The buttons beside the status choose another version or remove the song. Before the download, a window shows all songs to check once more.
 3. Click **Download**. Up to 25 songs download at a time, and each can be played as soon as it is done.
 
 - **Formats:** Opus (default), MP3, M4A, FLAC and WAV. Opus is YouTube's best sound, saved without converting it. FLAC and WAV make larger files, not better sound.
 - **Explicit versions** are preferred over clean and radio edits.
+- **Cancel one song** with the turning download button beside it, or by right-clicking it. The others go on.
 - **Failed songs** are tried once more at the end. After that, **Retry failed songs** appears.
 - **Playlists** are also saved in your library with their name, description, cover and order. Turn the switch to **Just download** if you do not want that.
 - **Albums** are pinned next to your playlists.
 
 | Link | Works |
 | --- | --- |
-| YouTube and YouTube Music | Songs, playlists, albums. Automatic mixes only give the song in the link. |
-| Spotify | Songs, albums and public playlists. Only names, covers and order come from Spotify; the sound comes from YouTube. |
-| SoundCloud | Song links |
-| Apple Music, Deezer | Not yet |
+| YouTube and YouTube Music | Playlists and albums. Automatic mixes do not work. |
+| Spotify | Albums, public playlists and copied songs. Only names, covers and order come from Spotify; the sound comes from YouTube. |
+| Apple Music, Deezer | Albums and public playlists. The sound comes from YouTube. |
 
 **Spotify playlists over 100 songs:** Spotify's public page stops at 100. Paste the playlist link, then select its songs in the Spotify desktop app with Ctrl+A, copy them with Ctrl+C and paste them into Downloads too. They join the same playlist.
 
@@ -64,8 +64,10 @@ Changing the music folder in Settings moves no files, and the tools stay where t
 - **Playlists:** drag songs in, change the order by dragging, or use **Add songs**. A playlist can hold a song several times. Right-click one to edit its name, description or cover.
 - **Pin albums** next to your playlists with the pin on the album page.
 - **Missing songs:** an album page also shows the songs you do not have, found on Deezer or Apple. Download one, or the rest together.
+- **Hide singles** beside the sorting of Albums hides albums that came out as a single. An album of which you only have one song stays.
+- **Play a selection:** select songs with Ctrl or Shift and press **Play**. Shuffle and repeat stay among them.
 - **Undo:** Ctrl+Z brings back playlist changes and also deleted songs, which go to the Recycle Bin.
-- **Playback** fades on pause and resume. Hold the position bar for one second to see the sound wave. Vinyra opens again with the last song and its position.
+- **Playback** fades on pause and resume. Vinyra opens again with the last song and its position.
 - **Backups:** the library file has up to seven daily backups. Songs keep their playlists when you rename or move their files inside the music folder.
 
 | Key | Does |

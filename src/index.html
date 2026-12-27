@@ -116,8 +116,8 @@
 </head>
 <body>
 <div class="infoCard" id="guncelleme" role="status" aria-live="polite" hidden>
-  <b>Update available</b><span id="guncellemeMetin"></span>
-  <div><button type="button" id="updateLater">Not now</button><button type="button" class="ana" id="updateOpen">Get it</button></div>
+  <b id="updateTitle">Update available</b><span id="guncellemeMetin"></span><div id="updateBar" hidden></div>
+  <div><button type="button" id="updateLater">Not now</button><button type="button" class="ana" id="updateOpen">Update</button></div>
 </div>
 <div class="kap" hidden>
   <section class="hero line" id="downloadHero">
@@ -139,7 +139,7 @@
   </section>
   <form id="addBox">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3A4.5 4.5 0 0 0 13 4.6l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1.2-1.2"/></svg>
-    <input type="text" id="addText" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Song or link to download" placeholder="Paste a Spotify or YouTube link, or type a song name">
+    <input type="text" id="addText" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Link to download" placeholder="Paste a playlist or album link, or songs copied in Spotify">
     <button>Add</button>
   </form>
   <input type="hidden" id="format" value="opus">
@@ -152,7 +152,7 @@
     <div class="chips">
       <input type="hidden" id="sesKalite" value="0">
       <button type="button" id="qualityBtn" title="Audio quality" aria-haspopup="menu" aria-expanded="false"><span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
-      <label class="playlistSwitch" data-save="list" title="Playlist links are also saved as playlists, and albums are pinned next to them"><span aria-hidden="true"><span>Just download</span><span data-for="list">Create playlist</span><span data-for="album">Pin to playlists</span><span data-for="both">Create and pin</span></span><input type="checkbox" class="anahtar" role="switch" id="savePlaylist" aria-label="Create playlist" checked></label>
+      <label class="playlistSwitch" id="saveSwitch" data-save="list" title="Playlist links are also saved as playlists, and albums are pinned next to them"><span aria-hidden="true"><span>Just download</span><span data-for="list">Create playlist</span><span data-for="album">Pin to playlists</span><span data-for="both">Create and pin</span></span><input type="checkbox" class="anahtar" role="switch" id="savePlaylist" aria-label="Create playlist" checked></label>
     </div>
   </div>
 
@@ -163,9 +163,10 @@
   <div id="tablo"></div>
   <div class="emptyDownloads" id="emptyDownloads">
     <b>Nothing to download yet</b>
-    Paste a link or type a song name above, then press Enter.<br>
-    You can paste many lines at once, or drop a TXT file here.<br>
-    Songs copied in the Spotify desktop app with Ctrl+C work too.
+    Paste the link of a playlist or album above, then press Enter.<br>
+    Spotify, YouTube, Apple Music and Deezer links work.<br>
+    In the Spotify desktop app you can also select songs with Ctrl+A, copy them with Ctrl+C and paste them here.<br>
+    To find a single song, use the search bar at the top.
   </div>
 
   <footer>
@@ -200,13 +201,14 @@ let tasks = [];
 let heading = {};                // name and cover when the list is one playlist or album
 const playlists = new Map();     // link -> { pending, error, songs, list, note }
 const typedSongs = new Map();    // typed line -> song
-const pickedVersions = new Map(); // typed line -> version chosen before it was listed
+const pickedVersions = new Map(); // link of a chosen version -> its details, until it is listed
 // Songs under review come first, then the songs of the download.
 const jobItems = () => (mod === "is" && sonDurum?.ogeler) || [];
 const drawRows = () => tabloyuCiz([...rows, ...jobItems()]);
 const allThere = (items) => items.every((o) => ["tamam", "atlandi"].includes(o.durum));
 const readySongs = () => rows.filter((o) => !o.playlist);
-const songKey = (o) => o.format + (o.kaynak || o.arama);
+// Two Spotify songs can have the same name and still be different recordings.
+const songKey = (o) => o.format + (o.kaynak || o.arama) + (o.spotify ? " " + o.spotify : "");
 let anketZamanlayici = null;
 let sonDurum = null;
 let kapandi = false;
@@ -241,6 +243,7 @@ function ayarlar() {
     klasor: $("#klasor").value.trim(),
     otomatik_tekrar: true,
     sansursuz: true,
+    sources: prefs.sources || [],
   };
 }
 
@@ -287,12 +290,15 @@ function showQuality() {
 const PLATFORMS = [
   { name: "Spotify", link: /open\.spotify\.com|^spotify:/i, color: "#1ed760", ink: "#06210f" },
   { name: "YouTube", link: /youtube\.com|youtu\.be/i, color: "#ff0033" },
-  { name: "Apple Music", link: /music\.apple\.com|itunes\.apple\.com/i, color: "#ff4fa3", later: true },
-  { name: "Deezer", link: /deezer\.(?:com|page\.link)/i, color: "#a238ff", later: true },
+  { name: "Apple Music", link: /music\.apple\.com|itunes\.apple\.com/i, color: "#ff4fa3" },
+  { name: "Deezer", link: /deezer\.(?:com|page\.link)/i, color: "#a238ff" },
   { name: "SoundCloud", link: /soundcloud\.com/i, color: "#ff6a1f" },
 ];
 const platformOf = (text) => PLATFORMS.find((p) => p.link.test((text || "").trim()));
-const songPlatform = (o) => platformOf(o.spotify || o.platform === "spotify" ? "spotify:" : o.kaynak || o.arama);
+// A version picked for typed words is kept as a link, but nobody pasted one.
+const PLATFORM_OF = { spotify: "Spotify", deezer: "Deezer", apple: "Apple Music", youtube: "YouTube" };
+const songPlatform = (o) => o.platform === "picked" ? undefined
+  : PLATFORMS.find((p) => p.name === PLATFORM_OF[o.spotify ? "spotify" : o.platform]) || platformOf(o.kaynak || o.arama);
 // The platform most of these songs come from. Songs typed by name have none.
 function mainPlatform(items) {
   const counts = new Map();
@@ -314,23 +320,62 @@ function showPlatform() {
   $("#platformName").textContent = platform?.name || "";
 }
 
+function pickedLine(row, format) {
+  const link = "https://www.youtube.com/watch?v=" + row.id;
+  pickedVersions.set(link, row);
+  return [link, format].filter(Boolean).join(" ");
+}
+// What the box takes: songs copied in Spotify, and playlists and albums of every platform.
+// Any other single song is found in the search bar.
+const SHORT_LINK = /^https?:\/\/(?:link\.deezer\.com|(?:deezer|dzr)\.page\.link)\//i;
+// Spotify copies songs from the computer as a link that only holds their name.
+function localSong(line) {
+  const part = line.match(/^(?:https?:\/\/open\.spotify\.com\/local\/|spotify:local:)([^/:]*)[/:][^/:]*[/:]([^/:]+)/);
+  if (!part) return "";
+  const [artist, title] = part.slice(1).map((text) => {
+    const words = text.replaceAll("+", " ");
+    try { return decodeURIComponent(words).trim(); } catch { return words.trim(); }
+  });
+  return [artist, title.replace(/\.\w{2,4}$/, "")].filter(Boolean).join(" - ");
+}
+function takesLink(line) {
+  if (TRACK_LINK.test(line) || localSong(line)) return true;
+  if (/^spotify:(?:album|playlist):\w+$/.test(line)) return true;
+  let url;
+  try { url = new URL(line); } catch { return false; }
+  if (!/^https?:$/.test(url.protocol)) return false;
+  const host = url.hostname.toLowerCase().replace(/^(?:www|m)\./, ""),
+    path = url.pathname;
+  if (host === "open.spotify.com") return /^\/(?:intl-[\w-]+\/)?(?:album|playlist)\/\w+/.test(path);
+  if (["youtube.com", "music.youtube.com", "youtu.be"].includes(host)) {
+    // "RD" is an endless mix that starts with one song.
+    const list = url.searchParams.get("list");
+    return !!list && (path === "/playlist" || !list.startsWith("RD"));
+  }
+  // The link of an Apple Music song is the link of its album with the song at the end.
+  if (["music.apple.com", "itunes.apple.com"].includes(host)) return /\/(?:album|playlist)\//.test(path) && !url.searchParams.has("i");
+  if (host === "deezer.com") return /\/(?:album|playlist)\/\d+/.test(path);
+  // Where a short link leads is only known once it is open.
+  return SHORT_LINK.test(line);
+}
+const ONLY_LINKS = "Only playlist and album links, or songs copied in Spotify. Find other songs in the search bar at the top.";
 async function addDownload(text) {
-  let lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) return $("#addText").focus();
-  const later = lines.map(platformOf).find((p) => p?.later);
-  if (later) {
-    tell(`${later.name} links do not work yet. Use a Spotify or YouTube link.`);
-    lines = lines.filter((line) => !platformOf(line)?.later);
-    if (!lines.length) return;
-  }
-  if (lines.length === 1 && !isLink(lines[0].split(/\s/)[0]) && prefs.versionMode !== "auto") {
-    const query = lines[0].replace(/[\s.]+(?:mp3|m4a|opus|flac|wav|mp4|mkv|webm)$/i, "");
-    const id = await chooseVersion(query, "", true);
-    if (!id) return;
-    if (id !== "auto") pickedVersions.set(query, pickedVersion);
-  }
+  const links = lines.filter(takesLink);
+  if (!links.length) return tell(ONLY_LINKS);
+  if (links.length < lines.length) tell(`${plural(lines.length - links.length, "line")} left out. ${ONLY_LINKS}`);
   $("#addText").value = "";
-  await addLines(lines);
+  // The same song can be in a Spotify playlist twice. It is downloaded once, and the page says so.
+  const pasted = new Set();
+  const songLines = links.map((line) => {
+    const id = line.match(TRACK_LINK)?.[1];
+    if (!id) return localSong(line) || line;
+    if (pasted.has(id)) repeats.set(id, (repeats.get(id) || 1) + 1);
+    pasted.add(id);
+    return "https://open.spotify.com/track/" + id;
+  });
+  await addLines(songLines);
   showPlatform();
 }
 $("#addBox").addEventListener("submit", (e) => { e.preventDefault(); addDownload($("#addText").value); });
@@ -338,7 +383,8 @@ $("#addText").addEventListener("input", showPlatform);
 $("#addText").addEventListener("paste", (e) => {
   // A text field would join the lines, so a pasted list is added straight away.
   const text = e.clipboardData.getData("text").trim();
-  if (!text.includes("\n")) return;
+  // Anything the box does not take is refused at once, before Enter.
+  if (!text.includes("\n") && takesLink(text)) return;
   e.preventDefault();
   addDownload(text);
 });
@@ -428,24 +474,27 @@ function openNext() {
     });
   }
 }
+let OPEN_PAUSE = 1500;
+// Spotify songs that were pasted more than once, with how often.
+const repeats = new Map();
 const TRACK_LINK = /(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|^spotify:track:)(\w+)/;
 async function readLink(task, entry) {
   const id = task.arama.match(TRACK_LINK)?.[1];
   // A song of a playlist that is open already needs no page of its own.
   const known = id && [...playlists.values()].flatMap((p) => p.songs).find((o) => o.spotify === id);
   if (known) entry.songs = [known];
-  // Only yt-dlp can open these. Spotify links do not need it.
-  else if (platformOf(task.arama)?.name !== "Spotify" && !(await toolsReady()))
+  // Only YouTube links need yt-dlp to be opened.
+  else if (!["Spotify", "Deezer", "Apple Music"].includes(platformOf(task.arama)?.name) && !(await toolsReady()))
     entry.error = "The download tools are needed to open this link.";
   else
-    for (let turn = 0; turn < 2; turn++) {
+    for (let turn = 0; turn < (id ? 4 : 1); turn++) {
       try {
         const d = await api("/api/open", task);
-        Object.assign(entry, d, { songs: d.songs.map(newSong), error: null });
+        if (!d.list && SHORT_LINK.test(task.arama)) entry.error = "This link is a single song. Find it in the search bar at the top.";
+        else Object.assign(entry, d, { songs: d.songs.map(newSong), error: null });
         break;
       } catch (e) { entry.error = e.message; }
-      if (!id) break;
-      await new Promise((r) => setTimeout(r, 1500));
+      if (id && turn < 3) await new Promise((r) => setTimeout(r, OPEN_PAUSE * (turn + 1)));
     }
   entry.pending = false;
   drawSoon();
@@ -504,7 +553,10 @@ function drawReview() {
       if (!typedSongs.has(t.arama)) typedSongs.set(t.arama, newSong(t));
       const song = typedSongs.get(t.arama);
       const pick = pickedVersions.get(t.arama);
-      if (pick) applyVersion(song, pick);
+      if (pick) {
+        applyVersion(song, pick);
+        song.platform = "picked";
+      }
       pickedVersions.delete(t.arama);
       Object.assign(song, { format: t.format, satir: t.satir, dosya_adi: t.dosya_adi });
       add(song);
@@ -522,6 +574,10 @@ function drawReview() {
       else add(song);
     }
   }
+  const twice = rows.filter((o) => repeats.has(o.spotify));
+  if (twice.length)
+    notes.push("In your list more than once, downloaded once: " +
+      twice.map((o) => songName(o) + (repeats.get(o.spotify) > 2 ? ` (${repeats.get(o.spotify)}×)` : "")).join(", ") + ".");
   const only = long || (tasks.length === 1 && tasks[0].playlist && playlists.get(tasks[0].arama));
   const first = only && only.songs[0]?.info;
   if (mod !== "is") heading = only && !only.pending && !only.error
@@ -537,9 +593,9 @@ function drawReview() {
 // The switch says what it does with the links in the list: albums are pinned.
 function showSaving() {
   const lists = tasks.map((t) => t.playlist && playlists.get(t.arama)?.list).filter(Boolean);
-  const albumsOnly = lists.length && lists.every((list) => list.album);
-  const save = albumsOnly ? "album" : lists.some((list) => list.album) ? "both" : "list";
-  const box = $(".playlistSwitch");
+  const isAlbum = (list) => list.album;
+  const save = lists.length && lists.every(isAlbum) ? "album" : lists.some(isAlbum) ? "both" : "list";
+  const box = $("#saveSwitch");
   box.dataset.save = save;
   $("#savePlaylist").setAttribute("aria-label", box.querySelector(`[data-for="${save}"]`).textContent);
 }
@@ -553,7 +609,7 @@ function matchSongs() {
     drawSong(song);
     matching++;
     const start = song.start;
-    api("/api/match", { song, sansursuz: true })
+    api("/api/match", { song, sansursuz: true, sources: prefs.sources || [] })
       .then((found) => {
         // Reset or given another version while the search was running
         if (song.state !== "araniyor" || song.start !== start) return;
@@ -584,6 +640,18 @@ const ROW_ICONS = {
   version: ["Choose another version", "M4 8h14l-4-4m4 4-4 4M20 16H6l4-4m-4 4 4 4"],
   remove: ["Remove from this list", "M6 6l12 12M6 18 18 6"],
 };
+const RETRY_ICON = ["Try again", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4v5h-5"];
+const ACCEPT_ICON = ["Use the closest match", "M5 12.5l4.5 4.5L19 7.5"];
+const rowButton = (o, act, [title, path]) =>
+  `<button type="button" data-act="${act}" title="${title}" aria-label="${title}: ${esc(songName(o))}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></button>`;
+const CANCEL_ICON = ["Cancel download", ROW_ICONS.remove[1]];
+// The place of a row in the running download, or -1 when it cannot be cancelled.
+function runningPlace(el) {
+  const at = [...$("#tablo").children].indexOf(el.closest(".download")) - rows.length;
+  return sonDurum?.calisiyor && CANCELLABLE.includes(jobItems()[at]?.durum) ? at : -1;
+}
+const closestMatch = (o) =>
+  `<small class="check">${o.found ? `Closest match: ${esc(o.found)}` : "No match found. Choose a version."}</small>`;
 const rowStatus = (o) => o.durum || o.state || "bekliyor";
 function songRow(o, i) {
   const review = !o.durum;
@@ -595,14 +663,14 @@ function songRow(o, i) {
   const notes = [];
   if (status === "hata") notes.push(`<small class="hata">${esc(o.mesaj)}</small>`);
   if (d.sorunlar?.length) notes.push(`<small>${d.sorunlar.map(esc).join(" · ")}</small>`);
-  if (review && status === "kontrol")
-    notes.push(`<small class="check">${o.found ? `Closest match: ${esc(o.found)}` : "No match found. Choose a version."}</small>`);
+  if (review && status === "kontrol") notes.push(closestMatch(o));
   const image = smallCover(o);
   const tries = o.tur > 1 ? ` · try ${o.tur}` : "";
-  const buttons = review
-    ? Object.entries(ROW_ICONS).filter(([act]) => act === "remove" || !o.playlist).map(([act, [title, path]]) =>
-        `<button data-act="${act}" title="${title}" aria-label="${title}: ${esc(songName(o))}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></button>`).join("")
-    : "";
+  const actions = review && o.playlist && status === "hata" ? [["retry", RETRY_ICON], ["remove", ROW_ICONS.remove]]
+    : review ? Object.entries(ROW_ICONS).filter(([act]) => act === "remove" || !o.playlist)
+    : sonDurum?.calisiyor && CANCELLABLE.includes(status) ? [["cancel", CANCEL_ICON]]
+    : status === "hata" && o.unsure ? [["version", ROW_ICONS.version]] : [];
+  const buttons = actions.map(([act, icon]) => rowButton(o, act, icon)).join("");
   const playing = o.medya === queue[position]?.id && !isPaused() && !audioEl.ended;
   const play = !review && o.medya
     ? `<button data-done="${esc(o.medya)}" aria-label="${playing ? "Pause" : "Play"} ${esc(songName(o))}">${symbolSvg(playing ? "pause" : "play")}</button>` : "";
@@ -668,30 +736,61 @@ $("#tablo").addEventListener("click", async (e) => {
   const done = e.target.closest("[data-done]");
   if (done) return playDownload(done.dataset.done);
   const button = e.target.closest("[data-act]");
-  const song = button && rows[[...$("#tablo").children].indexOf(button.closest(".download"))];
-  if (!song) return;
-  if (button.dataset.act === "remove") return removeSong(song);
-  const query = song.info?.artist ? song.info.artist + " " + song.info.title : songName(song);
-  if (!(await chooseVersion(query, "", false))) return;
+  if (button?.dataset.act === "cancel") {
+    const place = runningPlace(button), song = jobItems()[place];
+    // The list can change while the question is open, so the song is looked up again.
+    return song && askCancel(songName(song), () => jobItems().findIndex((o) => o.satir === song.satir && CANCELLABLE.includes(o.durum)));
+  }
+  const at = button ? [...$("#tablo").children].indexOf(button.closest(".download")) : -1;
+  const song = rows[at];
+  // Links that could not be opened are opened again with the list.
+  if (song && button.dataset.act === "retry") return onizle();
+  if (song) return button.dataset.act === "remove" ? removeSong(song) : changeVersion(song);
+  // A song that was not downloaded because no match was certain
+  const failed = at >= 0 && jobItems()[at - rows.length];
+  if (!failed || button.dataset.act !== "version" || !(await askVersion(failed))) return;
+  const again = { ...failed, info: failed.info && { ...failed.info } };
+  applyVersion(again, pickedVersion);
+  await startSongs([again]);
+});
+const askVersion = (song) =>
+  chooseVersion(song.info?.artist ? song.info.artist + " " + song.info.title : songName(song), "");
+async function changeVersion(song) {
+  if (!(await askVersion(song))) return;
+  if (typedSongs.get(song.arama) === song && !song.arama.includes("://")) return replaceTyped(song);
   applyVersion(song, pickedVersion);
   drawSong(song);
   showSummary();
-});
+}
+// A typed song that gets another version is kept as that version from then on.
+function replaceTyped(song) {
+  const format = song.satir.slice(song.arama.length).replace(/^[\s.-]+/, "");
+  const line = pickedLine(pickedVersion, format);
+  const lines = listText.split("\n").map((l) => (l.trim() === song.satir ? line : l));
+  listText = [...new Set(lines)].join("\n");
+  typedSongs.delete(song.arama);
+  return onizle();
+}
 
 function applyVersion(song, row) {
   Object.assign(song, { video: row.id, chosen: true, unsure: false, found: null, state: "hazir" });
-  if (row.song && !song.spotify)
+  // Songs from a catalog link keep the details of that link.
+  const linked = song.spotify || ["deezer", "apple"].includes(song.platform);
+  if (row.song && !linked)
     song.info = { title: row.title, artist: row.channel, album: row.album, cover: row.cover, duration: row.duration };
   else if (song.info) {
     song.info.duration = row.duration || 0;
-    if (!song.spotify) Object.assign(song.info, { album: "", cover: null });
+    if (!linked) Object.assign(song.info, { album: "", cover: null });
   } else song.baslik = row.title;
 }
 
-function removeSong(song) {
+function removeSong(...gone) {
+  gone.forEach(dropSong);
+  animateMoves(drawReview);
+}
+function dropSong(song) {
   if ([...playlists.values()].some((p) => p.songs.includes(song))) {
     song.removed = true;
-    animateMoves(drawReview);
     return;
   }
   const lines = listText.split("\n");
@@ -699,7 +798,6 @@ function removeSong(song) {
   if (i >= 0) lines.splice(i, 1);
   listText = lines.join("\n");
   tasks = tasks.filter((t) => t.satir !== song.satir);
-  animateMoves(drawReview);
 }
 $("#restore").addEventListener("click", () => {
   for (const t of tasks) for (const song of playlists.get(t.arama)?.songs || []) song.removed = false;
@@ -734,8 +832,10 @@ function showSummary() {
     const finding = songs.filter((o) => !o.state || o.state === "araniyor").length;
     const check = count(songs, "kontrol");
     const links = rows.filter((o) => o.state === "aciliyor").length;
+    const closed = count(rows.filter((o) => o.playlist), "hata");
     const list = links ? (links > 1 ? `Opening ${links} links…` : "Opening the link…")
-      : [(job ? songs.length + " more" : songCount(songs.length)), finding ? `finding ${finding}` : check ? `${check} to check` : songs.length && "ready"].filter(Boolean).join(" · ");
+      : [(job ? songs.length + " more" : songCount(songs.length)), finding ? `finding ${finding}` : check ? `${check} to check` : songs.length && "ready",
+        closed && `${closed} could not be opened`].filter(Boolean).join(" · ");
     text = [text, list].filter(Boolean).join(" · ");
   }
   $("#downloadPhase").textContent = phase;
@@ -755,6 +855,10 @@ function showSummary() {
   $("#downloadsBtn").title = left ? `Downloads · ${songCount(left)} left` : "Downloads";
   const b = $("#baslat"), ready = readySongs().length;
   b.hidden = !rows.length;
+  // Yellow like the Check label: a click first shows the songs that need a look.
+  const checks = !toolWaiters.length && ready ? toCheck().length : 0;
+  b.classList.toggle("warn", checks > 0);
+  b.title = checks ? songCount(checks) + " to check first" : "";
   b.disabled = !!toolWaiters.length || starting || !ready || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
   b.textContent = toolWaiters.length ? "Waiting for the tools…" : ready ? "Download " + songCount(ready) : "Download";
   $("#clearList").hidden = !rows.length && (running || !job);
@@ -765,6 +869,58 @@ function showSummary() {
   if (!running) $("#durdur").textContent = "Stop";
   showPlatform();
   showAlbumJob();
+  drawChecks();
+}
+
+// ---------- Songs to check before the download ----------
+// A match that is not certain may be another song, which would then be saved under the wrong
+// name. So these songs are shown first. The window only settles them: it closes after the last
+// one, and the download starts with the Download button of the page.
+const toCheck = () => rows.filter((o) => !o.playlist && o.state === "kontrol");
+const stillFinding = () => rows.filter((o) => (!o.playlist && !o.state) || ["araniyor", "aciliyor"].includes(o.state)).length;
+let checkHadSongs = false;
+// Answers true when the download can start, which is when there was nothing to settle.
+function checkSongs() {
+  if (!toCheck().length && !stillFinding()) return true;
+  const dialog = $("#checkSongs");
+  checkHadSongs = false;
+  dialog.returnValue = "";
+  $("#checkRows").shown = null;
+  $("#checkRows").replaceChildren();
+  $("#checkClose").onclick = () => dialog.close("");
+  $("#checkRemove").onclick = () => removeSong(...toCheck());
+  $("#checkRows").onclick = (e) => {
+    const button = e.target.closest("[data-act]");
+    const song = button && toCheck()[[...$("#checkRows").children].indexOf(button.closest(".checkSong"))];
+    if (!song) return;
+    if (button.dataset.act === "remove") return removeSong(song);
+    if (button.dataset.act === "version") return changeVersion(song);
+    Object.assign(song, { unsure: false, found: null, state: "hazir" });
+    drawSong(song);
+    showSummary();
+  };
+  const closed = new Promise((resolve) => (dialog.onclose = () => resolve(dialog.returnValue === "yes")));
+  dialog.showModal();
+  drawChecks();
+  return closed;
+}
+function drawChecks() {
+  const dialog = $("#checkSongs");
+  if (!dialog?.open) return;
+  const songs = toCheck(), finding = stillFinding();
+  checkHadSongs ||= songs.length > 0;
+  if (!finding && !songs.length) return dialog.close(!checkHadSongs && readySongs().length ? "yes" : "");
+  const box = $("#checkRows");
+  const html = songs.map((o) => {
+    const image = smallCover({ ...o, video: null });
+    return `<div class="checkSong"><span class="art">${image ? `<img src="${esc(image)}" alt="" draggable="false" onerror="this.remove()">` : ""}</span>
+      <div><b>${esc(songName(o))}</b><small>${esc(o.info?.artist || "")}</small>${closestMatch(o)}</div>
+      <span class="act">${o.video ? rowButton(o, "accept", ACCEPT_ICON) : ""}${rowButton(o, "version", ROW_ICONS.version)}${rowButton(o, "remove", ROW_ICONS.remove)}</span></div>`;
+  }).join("");
+  if (box.shown !== html) resizeSoftly(box, () => (box.innerHTML = box.shown = html));
+  $("#checkState").innerHTML = finding ? `<i class="record" aria-hidden="true"></i>Looking for ${songCount(finding)}…`
+    : "Vinyra is not sure about these. Use the closest match, choose another version or remove them. Then press Download again.";
+  $("#checkRemove").hidden = !!finding || songs.length < 2;
 }
 
 // Empties the songs under review. `text` is the part of the list they came from.
@@ -775,6 +931,7 @@ function clearReview(text = listText) {
   rows = [];
   playlists.clear();
   typedSongs.clear();
+  repeats.clear();
 }
 function clearList() {
   clearReview();
@@ -802,6 +959,23 @@ async function baslat(batch, album_tracks = [], versions = {}, head = {}) {
   catch (e) { uyar(e.message); return false; }
 }
 
+// Songs from the search page.
+async function downloadSongs(songs, head) {
+  uyar("");
+  if (!(await toolsReady())) { uyar("The songs were not downloaded, because the download tools are missing."); return false; }
+  try { return await startJob({ metin: "", ...ayarlar(), songs }, head); }
+  catch (e) { uyar(e.message); return false; }
+}
+// New files get the spelling of the artist that your library has.
+function spelled(song) {
+  const { info, album_track: track } = song;
+  return {
+    ...song,
+    info: info && { ...info, artist: spell(info.artist) },
+    album_track: track && { ...track, artist: spell(track.artist), album_artist: spell(track.album_artist) },
+  };
+}
+
 // Starts a download. When one is running the songs join it.
 async function startJob(body, head = heading) {
   const started = await api("/api/baslat", body);
@@ -822,16 +996,17 @@ async function startSongs(songs, lists = []) {
   uyar("");
   starting = true;
   $("#baslat").disabled = true;
-  try { await startJob({ metin: "", ...ayarlar(), songs, lists }); return true; }
+  try { await startJob({ metin: "", ...ayarlar(), songs: songs.map(spelled), lists }); return true; }
   catch (e) { uyar(e.message); return false; }
   finally { starting = false; showSummary(); }
 }
 
+
 async function startReviewed() {
   // Songs that are added while the tools are on their way come along.
   if (toolWaiters.length || !(await toolsReady())) return;
+  if (rows.some((o) => o.state === "aciliyor") || !(await checkSongs())) return;
   const text = listText;
-  if (rows.some((o) => o.state === "aciliyor")) return;
   const songs = readySongs();
   const place = new Map(songs.map((song, i) => [songKey(song), i]));
   const byId = new Map(songs.filter((o) => o.spotify).map((o) => [o.format + " " + o.spotify, songs.indexOf(o)]));
@@ -849,8 +1024,10 @@ async function startReviewed() {
     }
   if (!(await startSongs(songs, lists))) return;
   await anketle();
+  const closed = tasks.filter((t) => playlists.get(t.arama)?.error).map((t) => t.satir);
   clearReview(text);
-  // Lines that were added in the meantime are listed again.
+  // Links that could not be opened stay, and lines that were added in the meantime are listed again.
+  listText = [...closed, listText].filter(Boolean).join("\n");
   if (listText) onizle();
   drawReview();
 }
@@ -861,6 +1038,7 @@ function finishJob(job) {
   libraryScan(true).then(async () => {
     await savePlaylists(job, true);
     endAlbumJobs(pages, job.ogeler);
+    noteNewAlbums(job);
     // Artists and albums are links once they are in the library.
     drawDownloads();
   });
@@ -876,8 +1054,10 @@ function joinFinished(job) {
   if (dragging || pressed || band?.box || !menu.hidden || rescanning || refreshing) return;
   joined = { no: job.no, count, time: performance.now() };
   libraryScan(true).then((ok) => {
-    if (ok) savePlaylists(job);
-    else joined.count = 0;
+    if (ok) {
+      savePlaylists(job);
+      noteNewAlbums(job);
+    } else joined.count = 0;
   });
 }
 
@@ -908,36 +1088,15 @@ async function anketle() {
   }
 }
 
-// ---------- Dosya yukleme ----------
-function dosyaOku(dosya) {
-  const oku = (kodlama) => new Promise((ok, red) => {
-    const r = new FileReader();
-    r.onload = () => ok(r.result);
-    r.onerror = () => red(r.error);
-    r.readAsText(dosya, kodlama);
-  });
-  // Eski Not Defteri dosyalari Windows-1254 (Turkce) olabilir
-  return oku("utf-8").then((t) => (t.includes("�") ? oku("windows-1254") : t));
-}
-
-async function dosyaYuklendi(dosya) {
-  if (!dosya) return;
-  const text = await dosyaOku(dosya);
-  navigate("downloads");
-  await addLines(text.replace("\ufeff", "").split(/\r?\n/));
-}
-
 function klasoruAc() {
   const klasor = (sonDurum && !$("#klasor").value.trim() ? sonDurum.klasor : $("#klasor").value.trim());
   api("/api/klasor-ac", { klasor }).catch((e) => uyar(e.message));
 }
 
 // ---------- Baglantilar ----------
-// Dosya sayfanin baska yerine birakilirsa tarayici acmasin
-const fileOver = (on) => document.body.classList.toggle("fileOver", on);
-window.addEventListener("dragover", (e) => { e.preventDefault(); fileOver(e.dataTransfer.types.includes("Files")); });
-window.addEventListener("dragleave", (e) => { if (!e.relatedTarget) fileOver(false); });
-window.addEventListener("drop", (e) => { e.preventDefault(); fileOver(false); dosyaYuklendi(e.dataTransfer.files[0]); });
+// Files are not taken, and one that is dropped must not open in place of the page.
+window.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "none"; });
+window.addEventListener("drop", (e) => e.preventDefault());
 
 for (const chip of document.querySelectorAll("[data-format]")) chip.addEventListener("click", () => {
   $("#format").value = chip.dataset.format;
@@ -1071,6 +1230,17 @@ async function useFolder(folder, araclar) {
   ayarlariKaydet();
   if (changed || !scanned) libraryScan();
 }
+// The music folder was changed without its tools, so new ones are downloaded there.
+async function newTools(folder) {
+  await useFolder(folder, true);
+  await bilgiYukle().catch(() => {});
+  if (!toolsMissing()) return tell("Music folder changed.");
+  if (!$("#setup").open) openSetup();
+  setupDone = true;
+  setupBusy(true);
+  setupState("Starting setup…", "calisiyor");
+  watchSetup();
+}
 // Called once library.js has made the window.
 function prepareSetup() {
   $("#setupPath").addEventListener("input", showToolsPath);
@@ -1129,6 +1299,7 @@ async function watchSetup() {
 // ---------- Acilis ----------
 </script>
 <script src="/library.js"></script>
+<script src="/search.js"></script>
 <script>
 (async function ac() {
   const first = !localStorage.getItem(AYAR_ANAHTARI);
@@ -1158,19 +1329,59 @@ async function watchSetup() {
 })();
 
 // ---------- New version ----------
+// Nothing is downloaded before the user agrees. The new version takes the place of this file
+// and starts by itself, unless songs are downloading at that moment.
+let update = {}, updateWanted = false;
 $("#updateLater").addEventListener("click", () => ($("#guncelleme").hidden = true));
-$("#updateOpen").addEventListener("click", () => {
-  $("#guncelleme").hidden = true;
-  api("/api/release", {}).catch((e) => tell(e.message));
+$("#updateOpen").addEventListener("click", async () => {
+  try {
+    if (update.durum === "hazir") return await restartNew();
+    if (update.failed) {
+      $("#guncelleme").hidden = true;
+      return await api("/api/release", {});
+    }
+    updateWanted = true;
+    await api("/api/update", {});
+    watchUpdate();
+  } catch (e) { tell(e.message); }
 });
-(async function watchUpdate() {
-  let g;
-  try { g = (await api("/api/guncelleme")).guncelleme; } catch { return; }
-  if (!g.durum) return void setTimeout(watchUpdate, 2000);
-  if (g.durum !== "yeni") return;
-  $("#guncellemeMetin").textContent = `Vinyra ${g.yeni_surum} is out.`;
-  $("#guncelleme").hidden = false;
-})();
+async function restartNew() {
+  if (sonDurum?.calisiyor) return tell("Songs are still downloading. Restart when they are done.");
+  // Everything that was just changed is on the disk first.
+  for (let i = 0; i < 20 && sending; i++) await wait(100);
+  await api("/api/restart", {});
+  kapandi = true;
+  clearTimeout(anketZamanlayici);
+  audioEl.pause();
+}
+function showUpdate() {
+  const { durum, yeni_surum, oran, mesaj } = update;
+  const loading = durum === "iniyor", ready = durum === "hazir";
+  update.failed = durum === "hata";
+  $("#updateTitle").textContent = loading ? "Updating Vinyra" : ready ? "Update ready" : update.failed ? "Update failed" : "Update available";
+  $("#guncellemeMetin").textContent = loading || update.failed ? mesaj
+    : ready ? "Restart Vinyra to use version " + yeni_surum + "."
+    : `Vinyra ${yeni_surum} is out. It restarts after the update.`;
+  $("#updateBar").hidden = !loading;
+  $("#updateBar").style.setProperty("--done", Math.round(oran * 100) + "%");
+  $("#updateLater").textContent = ready ? "Later" : loading ? "Hide" : "Not now";
+  $("#updateOpen").hidden = loading;
+  $("#updateOpen").textContent = ready ? "Restart" : update.failed ? "Open release page" : "Update";
+}
+async function watchUpdate() {
+  const last = update.durum;
+  try { update = (await api("/api/guncelleme")).guncelleme; } catch { return; }
+  if (!update.durum) return void setTimeout(watchUpdate, 2000);
+  if (update.durum === "guncel") return;
+  showUpdate();
+  if (update.durum !== last) $("#guncelleme").hidden = false;
+  if (update.durum === "iniyor") setTimeout(watchUpdate, 500);
+  if (update.durum === "hazir" && updateWanted && !sonDurum?.calisiyor) {
+    updateWanted = false;
+    restartNew().catch((e) => tell(e.message));
+  }
+}
+watchUpdate();
 </script>
 </body>
 </html>

@@ -96,7 +96,13 @@ fn settle(tools: &Path, before: impl Iterator<Item = PathBuf>) -> PathBuf {
     let used = match from {
         // Data that is already there is never written over.
         Some(from) if !data.join("library.json").is_file() => match move_data(&from, &data) {
-            Ok(()) => data,
+            Ok(()) => {
+                // The tools folder used before goes too, when nothing else is in it.
+                if let Some(old) = from.parent().filter(|dir| dir.ends_with("tools")) {
+                    let _ = std::fs::remove_dir(old);
+                }
+                data
+            }
             Err(e) => {
                 eprintln!("Could not move the library: {e}");
                 from
@@ -131,11 +137,23 @@ fn move_data(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     // An empty folder may be there from an earlier start.
     let _ = std::fs::remove_dir(to);
-    if !to.exists() && std::fs::rename(from, to).is_ok() {
+    // After a restart the browser of the closed Vinyra needs a moment to let go of its files.
+    let patient = |work: &dyn Fn() -> std::io::Result<()>| {
+        const OTHER_DRIVE: i32 = 17;
+        for _ in 0..15 {
+            match work() {
+                Ok(()) => return true,
+                Err(e) if e.raw_os_error() == Some(OTHER_DRIVE) => return false,
+                Err(_) => std::thread::sleep(Duration::from_millis(200)),
+            }
+        }
+        false
+    };
+    if !to.exists() && patient(&|| std::fs::rename(from, to)) {
         return Ok(());
     }
     copy(from, to)?;
-    let _ = std::fs::remove_dir_all(from);
+    patient(&|| std::fs::remove_dir_all(from));
     Ok(())
 }
 
@@ -162,6 +180,77 @@ pub fn choose_dir(music: &Path) -> Result<(), String> {
     let dir = music.join("tools");
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not create the tools folder: {e}"))?;
     remember("Tools", &dir)
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// The tools folder in use, when it has something in it and is not in this music folder.
+pub fn elsewhere(music: &Path) -> Option<PathBuf> {
+    let dir = home();
+    let used = std::fs::read_dir(&dir).is_ok_and(|mut files| files.next().is_some());
+    (used && !same(&dir, &music.join("tools"))).then_some(dir)
+}
+
+/// Makes the tools folder of this music folder the one in use. With `bring` the tools come
+/// along at once. The data is in use, so it always follows at the next start.
+pub fn change_dir(music: &Path, bring: bool) -> Result<(), String> {
+    let (from, to) = (home(), music.join("tools"));
+    std::fs::create_dir_all(&to).map_err(|e| format!("Could not create the tools folder: {e}"))?;
+    if same(&from, &to) {
+        return Ok(());
+    }
+    if let (Ok(from), Ok(to)) = (std::fs::canonicalize(&from), std::fs::canonicalize(&to)) {
+        if to.starts_with(from) {
+            return Err("Choose a folder that is not inside the tools folder.".into());
+        }
+    }
+    let files = if bring { bring_tools(&from, &to)? } else { vec![] };
+    if !data_dir().is_some_and(|dir| same(&dir, &to.join("data"))) {
+        set_aside(&to)?;
+    }
+    remember("Tools", &to)?;
+    // Only now, so the tools are never missing when something fails.
+    for file in files {
+        let _ = std::fs::remove_file(file);
+    }
+    Ok(())
+}
+
+/// Copies the files of a tools folder into another one and answers which they were.
+fn bring_tools(from: &Path, to: &Path) -> Result<Vec<PathBuf>, String> {
+    let failed = |e: std::io::Error| format!("Could not move the tools: {e}");
+    let mut files = vec![];
+    for entry in std::fs::read_dir(from).map_err(failed)? {
+        let path = entry.map_err(failed)?.path();
+        if !path.is_file() || path.extension().is_some_and(|e| e == "download" || e == "old") {
+            continue;
+        }
+        let target = to.join(path.file_name().unwrap_or_default());
+        let part = target.with_extension("download");
+        let done = std::fs::copy(&path, &part).map_err(failed).and_then(|_| place(&part, &target));
+        if let Err(e) = done {
+            let _ = std::fs::remove_file(&part);
+            return Err(e);
+        }
+        files.push(path);
+    }
+    Ok(files)
+}
+
+/// A library that is already in the new folder is kept under another name. Otherwise it
+/// would take the place of the one that is open now.
+fn set_aside(tools: &Path) -> Result<(), String> {
+    let data = tools.join("data");
+    if !data.join("library.json").is_file() {
+        return Ok(());
+    }
+    let free = (1..).map(|n| tools.join(format!("data-old-{n}"))).find(|dir| !dir.exists()).unwrap();
+    std::fs::rename(&data, free).map_err(|e| format!("Could not keep the library that is in this folder: {e}"))
 }
 
 fn tools_dir() -> Result<PathBuf, String> {
@@ -213,10 +302,15 @@ fn checksum(text: &str, name: &str) -> Option<String> {
 /// Downloads a file, reporting its size as it grows, and checks its SHA-256.
 fn download(url: &str, sums: &str, name: &str, target: &Path, label: &str, report: Report) -> Result<(), String> {
     report(format!("Downloading {label}…"), 0.0);
-    let total = web_size(url);
     let expected = fetch_text(sums)
         .and_then(|text| checksum(&text, name))
         .ok_or_else(|| format!("Could not download {label}. Check your internet connection."))?;
+    fetch_file(url, &expected, target, label, report)
+}
+
+/// The same for a file whose checksum is known.
+pub(crate) fn fetch_file(url: &str, expected: &str, target: &Path, label: &str, report: Report) -> Result<(), String> {
+    let total = web_size(url);
     let mut child = curl()
         // Gives up on a source that almost stands still.
         .args(["--max-time", "3600", "--retry", "2", "--speed-limit", "20000", "--speed-time", "20", "-o"])
@@ -242,14 +336,14 @@ fn download(url: &str, sums: &str, name: &str, target: &Path, label: &str, repor
     if !status.success() {
         return Err(format!("Could not download {label}. Check your internet connection."));
     }
-    if sha256(target).as_deref() != Some(expected.as_str()) {
+    if sha256(target).as_deref() != Some(expected) {
         return Err(format!("{label} could not be verified and was not installed. Try again."));
     }
     Ok(())
 }
 
 /// Moves a new tool into place. Windows lets a running program be renamed, not overwritten.
-fn place(new: &Path, target: &Path) -> Result<(), String> {
+pub(crate) fn place(new: &Path, target: &Path) -> Result<(), String> {
     let old = target.with_extension("old");
     let _ = std::fs::remove_file(&old);
     let replaced = target.is_file();
@@ -420,6 +514,25 @@ fn moves_the_data_and_keeps_every_file() {
     let next = root.join("other").join("data");
     move_data(&to, &next).unwrap();
     assert!(next.join("window.json").is_file() && !to.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn tools_move_and_a_library_there_is_kept() {
+    let root = std::env::temp_dir().join(format!("vinyra-tools-{}", std::process::id()));
+    let (from, to) = (root.join("a").join("tools"), root.join("b").join("tools"));
+    for dir in [from.join("data"), to.join("data")] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(from.join("yt-dlp.exe"), "new").unwrap();
+    std::fs::write(from.join("ffmpeg.download"), "half").unwrap();
+    std::fs::write(to.join("yt-dlp.exe"), "old").unwrap();
+    std::fs::write(to.join("data").join("library.json"), "other").unwrap();
+    assert_eq!(bring_tools(&from, &to).unwrap(), [from.join("yt-dlp.exe")]);
+    assert_eq!(std::fs::read_to_string(to.join("yt-dlp.exe")).unwrap(), "new");
+    assert!(!to.join("ffmpeg.download").exists());
+    set_aside(&to).unwrap();
+    assert!(!to.join("data").exists() && to.join("data-old-1").join("library.json").is_file());
     std::fs::remove_dir_all(root).unwrap();
 }
 

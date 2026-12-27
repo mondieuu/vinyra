@@ -32,6 +32,38 @@ Initial idle CPU was slightly higher in both optimized runs. The difference is l
 | Scrolling CPU | 9.72–10.18% | 3.97–4.42% |
 | Sum of working sets while scrolling, including shared pages | 872–880 MiB | 590–601 MiB |
 
+## 10,000 songs (25 December 2026)
+
+A synthetic folder with 4,000 MP3, 3,000 Opus, 1,500 M4A, 1,000 FLAC and 500 WAV files of 4 seconds, 1,000 albums, 300 artists and a different 1000 × 1000 cover of about 1 MB for each album (12 GB). The page ran in headless Microsoft Edge with the Vinyra server, because the current WebView2 refuses remote debugging. Each version ran twice. The numbers are ranges over all four runs, because the versions did not differ in speed.
+
+| What | Result |
+| --- | ---: |
+| First start, all tags read | 6.1–8.6 s |
+| Later starts | 0.9 s |
+| Open Songs | 17–21 ms |
+| Open Albums (1,000 cards) | 238–325 ms |
+| Open Artists | 55–79 ms |
+| Search while typing | 2–12 ms |
+| Frames over 25 ms while scrolling Songs for 6 s | 0–3 |
+| Frames over 25 ms while scrolling Albums for 8 s | 4–25 |
+| Private memory of the page while scrolling Albums | 369–387 MiB |
+| The same, 10 s after long browsing | 81–86 MiB |
+| Private memory of `Vinyra.exe` | 12–27 MiB |
+
+In the real window, minimizing brought the page from 52 to 2 MiB (before the change it stayed at 41 MiB). Not measured: hours of use, playback while minimized, and downloads.
+
+Limits of the caches:
+
+| Cache | Limit |
+| --- | --- |
+| Small covers, `tools\data\thumbs` | 256 MB, the ones not used for the longest time go first. 1,000 albums used 175 MB. |
+| Chosen playlist covers, `tools\data\covers` | Removed a month after they were made when no playlist or backup uses them |
+| Known songs, `songs.json` | All songs, and the newest 500 missing files of the music folder |
+| Online covers and other browser files | 64 MB (`--disk-cache-size`) |
+| Answers of the music catalogs | 8 MB and 30 minutes, in memory |
+| Album pages with their missing songs | 60 albums or 750 KB |
+| Official covers while downloading | The last 8, in memory |
+
 ## Implementation
 
 Lists over 120 tracks render the viewport plus ten rows on either side. Overlapping rows retain their DOM nodes. Offscreen selections and queue entries use the full library model. Matching embedded front covers reuse an image URL. Playback progress updates follow the slider's physical pixel travel and stop when the page is hidden. Hover durations and easing are unchanged.

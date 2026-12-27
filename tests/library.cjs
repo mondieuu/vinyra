@@ -8,8 +8,12 @@ const html = fs
   .replace(
     '<script src="/library.js"></script>',
     () => "<script>" + fs.readFileSync("src/library.js", "utf8") + "</script>",
+  )
+  .replace(
+    '<script src="/search.js"></script>',
+    () => "<script>" + fs.readFileSync("src/search.js", "utf8") + "</script>",
   );
-let batch, albumTracks, stored;
+let batch, sentSongs, albumTracks, stored;
 const animation = () => ({ cancel() {}, finished: Promise.resolve() });
 const rows = [2, 1, 3].map((i) => ({
   id: String(i),
@@ -81,6 +85,7 @@ const { window: w } = new JSDOM(html, {
       const body = JSON.parse(opt?.body || "{}");
       if (url === "/api/library" && opt) stored = body;
       if (url.endsWith("baslat")) {
+        sentSongs = body.songs;
         batch = body.metin;
         albumTracks = body.album_tracks;
       }
@@ -94,6 +99,14 @@ const { window: w } = new JSDOM(html, {
             "/api/kitaplik": rows,
             "/api/guncelleme": { guncelleme: { durum: "guncel" } },
             "/api/onizle": [],
+            // Song 1 is in the library. The new song is on two services.
+            "/api/find": {
+              songs: ["Song 1", "New Song"].map((title, i) => ({
+                id: body.source + ":" + i, source: body.source, title, artist: "Artist", album: "Disc", duration: 120,
+              })),
+              albums: [],
+              artists: [],
+            },
             "/api/katalog": body.id
               ? [1, 2, 3].map((i) => ({
                   kind: "song",
@@ -255,6 +268,14 @@ setTimeout(async () => {
     assert.deepEqual(prefs.likes, ["1"]);
 
     // The music follows its playlist, and a missing file is skipped.
+    click('#playlists [data-lists="1"]');
+    ctrlClick('[data-row="0"] .title');
+    ctrlClick('[data-row="1"] .title');
+    assert.equal($("#collectionPlay").textContent, "Play 2 songs");
+    click("#collectionPlay");
+    assert.equal(w.eval("[queue.map((t) => t.id).join(''), playingOnly].join()"), "21,true");
+    assert.equal($("#collectionPlay").textContent, "Pause");
+    w.eval("clearSelection()");
     const playing = () => w.eval("[queue.map((t) => t.id).join(''), position, isPaused()].join()");
     click('#playlists [data-lists="1"]');
     click('[data-play="1"]');
@@ -302,7 +323,7 @@ setTimeout(async () => {
     openFirstAlbum();
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(w.document.querySelectorAll(".song.missing").length, 1);
-    const cached = w.localStorage.getItem("vinyra.releases.2");
+    const cached = w.localStorage.getItem(w.eval("cacheKey"));
     assert.ok(cached);
     await w.libraryScan();
     assert.equal(w.document.querySelectorAll(".song.missing").length, 1);
@@ -408,6 +429,103 @@ setTimeout(async () => {
     setup = { calisiyor: false, basarili: true };
     await new Promise((r) => setTimeout(r, 700));
     assert.ok(!$("#setup").open);
+    // A small library again: one song of an album with three, and a single.
+    rows.splice(0, rows.length, ...[["Song 1", "Disc", "Band"], ["Alone", "Alone", "Artist"]].map(([baslik, album, album_artist], i) => ({
+      id: "s" + i,
+      tags: { album, album_artist, sanatci: "Artist", baslik, track: "1", sure: 120, kapak: true },
+    })));
+    w.eval("releases.clear(); singles.clear()");
+    await w.libraryScan();
+    // The albums of single songs can be hidden, and live pages are never played from.
+    w.eval("navigate('albums')");
+    assert.equal(w.document.querySelectorAll("#detail .shelfCard").length, 2);
+    click(".hideSingles input");
+    assert.equal(w.document.querySelectorAll("#detail .shelfCard").length, 2);
+    await new Promise((r) => setTimeout(r, 700));
+    assert.deepEqual([...w.eval("singles.values()")], [false, true]);
+    assert.ok(!$(".hideSingles").classList.contains("checking"));
+    assert.deepEqual([...w.document.querySelectorAll("#detail .shelfName")].map((el) => el.textContent), ["Disc"]);
+    click(".hideSingles input");
+    assert.equal(w.document.querySelectorAll("#detail .shelfCard").length, 2);
+    assert.ok(!w.eval("guests.set('new:deezer:1', { key: 'new:deezer:1', name: 'A', kind: 'Artist', rows: [] }), collection('new:deezer:1')"));
+    // Home opens although something that was played lately is not in the library any more.
+    w.eval("prefs.recent = ['album:gone', 'artist:gone', ...(prefs.recent || [])]; homeFilter = 'all'; navigate('home'); renderLibrary()");
+    assert.ok($("#detail .quickItem"));
+    w.eval("prefs.recent = prefs.recent.slice(2); navigate('albums')");
+    // New music: a song of two services is there once, and one you have is not new.
+    w.eval("toolInfo = { ytdlp: '1', ffmpeg: true }; navigate('home')");
+    $("#search").value = "song";
+    $("#search").dispatchEvent(new w.Event("input", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 900));
+    const fresh = [...w.document.querySelectorAll("#trackRows > .song.missing")];
+    assert.deepEqual(fresh.map((row) => row.querySelector(".title").textContent), ["New Song"]);
+    assert.equal($(".newHead h2").textContent, "Live search");
+    assert.ok(!$("#searchBox").classList.contains("searching"));
+    // Turkish letters in any form, other endings and one wrong letter.
+    assert.ok(w.eval("nearText(searchWords('BIR PESIMISTIN gözyaşlarını'), plainWords('Bir Pesimistin Gözyaşları'))"));
+    assert.ok(w.eval("nearText(searchWords('guneş sogut'), plainWords('GÜNEŞ Söğüt'))"));
+    assert.ok(w.eval("nearText(searchWords('pesimistn'), plainWords('Pesimistin'))"));
+    assert.ok(!w.eval("nearText(searchWords('house'), plainWords('Mouse'))"));
+    assert.ok(!w.eval("nearText(searchWords('pesimistin yarın'), plainWords('Bir Pesimistin Gözyaşları'))"));
+    assert.equal(w.eval("titleKey('KIŞ') === titleKey('Kış')"), true);
+    assert.equal(w.eval("totalTime([{ d: { sure: 2700 } }, { d: { sure: 3 } }])"), "45 min 3 sec");
+    fresh[0].querySelector(".getTrack").click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.deepEqual(sentSongs.map((song) => [song.arama, song.platform]), [["Artist New Song", "deezer"]]);
+    // Uncertain songs are shown before the download.
+    w.eval(`window.checked = []; rows = ["a", "b", "c"].map((name) => ({ satir: name, arama: name, format: "opus", state: name === "a" ? "hazir" : "kontrol", video: "v", found: "Other" }));
+      checkSongs().then((go) => checked.push(go))`);
+    assert.equal($("#checkRows").children.length, 2);
+    w.eval("showSummary()");
+    assert.ok($("#baslat").classList.contains("warn"));
+    click('#checkRows [data-act="accept"]');
+    assert.equal($("#checkRows").children.length, 1);
+    assert.ok($("#checkSongs").open);
+    click('#checkRows [data-act="accept"]');
+    // The last one closes the window without starting the download.
+    assert.ok(!$("#checkSongs").open);
+    assert.ok(!$("#baslat").classList.contains("warn"));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual([...w.checked], [false]);
+    assert.equal(w.eval("checkSongs()"), true);
+    w.eval("rows = []");
+    // Every song pasted from Spotify is listed, or the page says why it is not.
+    const plainFetch = w.fetch;
+    const failing = new Set(["T9"]);
+    w.fetch = async (url, opt) => {
+      const body = JSON.parse(opt?.body || "{}");
+      const answer = (data, ok = true) => ({ ok, json: async () => data });
+      if (url === "/api/onizle")
+        return answer(body.metin.split("\n").filter(Boolean).map((line) =>
+          ({ satir: line, arama: line, format: "opus", playlist: line.includes("://") })));
+      if (url === "/api/open") {
+        const id = body.arama.match(/track\/(\w+)/)[1];
+        if (failing.has(id)) return answer({ hata: "Could not read the Spotify page." }, false);
+        // T1 and T2 are two recordings with the same name.
+        const title = id === "T2" ? "Name T1" : "Name " + id;
+        return answer({ songs: [{ satir: "spotify:track:" + id + " opus", arama: "Artist " + title, format: "opus", spotify: id,
+          platform: "spotify", info: { title, artist: "Artist", album: "", duration: 100 } }] });
+      }
+      if (url === "/api/match") return answer({ ...body.song, video: "v" + body.song.spotify, matched: true });
+      return plainFetch(url, opt);
+    };
+    const track = (id) => "https://open.spotify.com/track/" + id;
+    w.eval("OPEN_PAUSE = 1");
+    w.pasted = [...Array.from({ length: 10 }, (_, i) => track("T" + i)), track("T3") + "?si=x",
+      "https://open.spotify.com/local/Some+Band/Demo/Home%20Song/213"].join("\n");
+    w.eval("clearList(); addDownload(pasted)");
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(w.eval("readySongs().length"), 10, "nine linked songs and the local file");
+    assert.ok(w.eval("rows.some((o) => o.arama === 'Some Band - Home Song')"));
+    assert.match($("#ozet").textContent, /1 could not be opened/);
+    assert.match($("#uyarilar").textContent, /Name T3/, "the song that is in the list twice");
+    failing.clear();
+    click('#tablo [data-act="retry"]');
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(w.eval("readySongs().length"), 11);
+    assert.doesNotMatch($("#ozet").textContent, /could not be opened/);
+    w.eval("clearList()");
+    w.fetch = plainFetch;
     // Without the tools the window cannot be closed, not even when the download failed.
     w.eval("window.answers = []; toolInfo = { ytdlp: '', ffmpeg: false }; toolsReady().then((ready) => answers.push(ready))");
     await new Promise((r) => setTimeout(r, 60));

@@ -9,8 +9,8 @@ document.body.insertAdjacentHTML(
  <div class="frameCenter">
   <button data-page="home" id="homeBtn" title="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
   <form id="searchBox" role="search">
-   <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M19.5 19.5l-4.7-4.7"/></svg>
-   <input type="text" id="search" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Search your library" placeholder="Search your library">
+   <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M19.5 19.5l-4.7-4.7"/></svg><i class="record" aria-hidden="true"></i>
+   <input type="text" id="search" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Search your library and new music" placeholder="Search your library and new music">
    <button type="button" id="searchClear" title="Clear" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
   </form>
   <button id="downloadsBtn" data-page="downloads" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 3.5v12m-5-5 5 5 5-5M4 16.5v4h16v-4"/></svg><b id="downloadCount"></b></button>
@@ -40,7 +40,7 @@ document.body.insertAdjacentHTML(
 <div id="contextMenu" role="menu" hidden></div>
 <dialog id="confirm"><h2></h2><p></p>
 <label class="settingRow" hidden><span><b></b><small></small></span><input type="checkbox" class="anahtar" role="switch"></label>
-<div class="dialogActions"><button type="button" data-close>Cancel</button><button type="button" class="danger"></button></div></dialog>
+<div class="dialogActions"><button type="button" data-close>Cancel</button><button type="button" data-other hidden></button><button type="button" class="danger" data-yes></button></div></dialog>
 <dialog id="setup"><img src="/icon.png" width="56" height="56" alt="">
  <h2 id="setupTitle"></h2>
  <section><h3>Where should your songs be saved?</h3>
@@ -56,7 +56,9 @@ document.body.insertAdjacentHTML(
 <div id="artResults" aria-live="polite"></div>
 <form method="dialog" class="dialogActions"><button>Cancel</button></form></dialog>
 <dialog id="versions"><small id="versionStep"></small><h2>Choose a version</h2><p id="versionQuery"></p>
-<div id="versionResults"></div><div class="dialogActions"><button id="cancelVersion">Cancel</button><button id="automaticVersion">Choose the rest automatically</button></div></dialog>
+<div id="versionResults"></div><div class="dialogActions"><button id="cancelVersion">Cancel</button></div></dialog>
+<dialog id="checkSongs"><h2>Check these songs first</h2><p id="checkState" role="status"></p>
+<div id="checkRows"></div><div class="dialogActions"><button type="button" id="checkRemove">Remove all</button><button type="button" id="checkClose">Close</button></div></dialog>
 <dialog id="listEditor"><form>
  <h2>Edit playlist</h2>
  <div class="line listCover"><button type="button" id="pickCover" title="Choose a picture"></button>
@@ -78,6 +80,8 @@ document.body.insertAdjacentHTML(
   <div class="cartBar"><button type="button" id="cartOpen" aria-expanded="false" title="Show the picked songs"><span id="cartArt"></span><span><b></b><small></small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button type="button" class="ana" id="cartAdd"></button></div>
  </div>
 </dialog>
+<dialog id="coverView" aria-label="Cover"></dialog>
+<div id="nowArt" title="Make smaller"></div>
 <main id="detail" hidden></main>
 <main id="settingsPage" hidden>
  <section class="hero line" id="settingsHero">
@@ -88,17 +92,18 @@ document.body.insertAdjacentHTML(
  </section>
  <section class="settingGroup"><h2>Music folder</h2>
   <div class="settingRow folderRow"><input id="folderPath" type="text" spellcheck="false" aria-label="Music folder"><button type="button" id="browseFolder">Choose folder</button></div>
-  <p>Your library is read from this folder and downloads are saved in it. Changing it does not move any files.</p>
+  <p>Your library is read from this folder and downloads are saved in it. Changing it does not move your songs. Vinyra asks what to do with its own tools folder.</p>
  </section>
  <section class="settingGroup"><h2>Downloads</h2>
-  <label class="settingRow"><span>Let me choose the version<small>Shows the recordings found when you add a song by name. When off, Vinyra picks the best match.</small></span><input type="checkbox" class="anahtar" role="switch" id="askVersion"></label>
+  <div class="settingRow sourceRow"><span>Order of services<small id="sourceInfo"></small></span><button type="button" id="sourceReset">Use the automatic order</button></div>
+  <ol id="sourceOrder"></ol>
  </section>
  <section class="settingGroup"><h2>Appearance</h2>
   <label class="settingRow"><span>Animations<small>Smooth scrolling, moving lists and button effects.</small></span><input type="checkbox" class="anahtar" role="switch" id="motionEnabled"></label>
  </section>
  <section class="settingGroup"><h2>Keyboard and mouse</h2>
   <div class="keyList">
-   <span><kbd>Space</kbd>Play or pause</span><span><kbd>Ctrl K</kbd>Search the library</span>
+   <span><kbd>Space</kbd>Play or pause</span><span><kbd>Ctrl K</kbd>Search for music</span>
    <span><kbd>Ctrl F</kbd>Find on this page</span><span><kbd>Ctrl Click</kbd>Select songs</span>
    <span><kbd>Shift Click</kbd>Select a range</span><span><kbd>Ctrl A</kbd>Select all songs</span>
    <span><kbd>Ctrl C</kbd>Copy the selected songs</span><span><kbd>Ctrl V</kbd>Paste them into a playlist</span>
@@ -109,7 +114,7 @@ document.body.insertAdjacentHTML(
  </section>
  <section class="settingGroup"><h2>Covers and albums</h2>
   <p>Album and artist names come from the music files. A cover comes from the file, then from a cover or folder picture next to it, then from other songs on the album. Right-click a song and pick <b>Choose cover</b> for another one, which only shows in Vinyra.</p>
-  <p>Opening an album looks it up on Deezer, then Apple, to show the songs you do not have.</p>
+  <p>Opening an album looks it up on Deezer and Apple Music to show the songs you do not have.</p>
  </section>
 </main>
 <dialog id="editor"><form id="editForm">
@@ -129,7 +134,6 @@ document.body.insertAdjacentHTML(
  </div>
  <div class="line sound"><button id="mute" title="Mute"></button><span id="volumeBar" class="slide"><output id="volumeTip"></output><i></i><b></b><input id="volume" type="range" max="100" step="2" value="80" aria-label="Volume"></span></div>
 </div>
-<div id="wave" aria-hidden="true"><div><b id="waveTime"></b><span id="waveTotal"></span></div><canvas></canvas></div>
 <div id="toast" role="status" hidden></div>
 <div id="notices"></div>`,
 );
@@ -223,6 +227,7 @@ delete prefs.setupLater;
 delete prefs.sorts;
 delete prefs.orders;
 delete prefs.cardOrders;
+if (prefs.recent) prefs.recent = prefs.recent.filter((key) => !key.startsWith("new:"));
 // Playlists made before this was saved keep the order they are in now.
 prefs.lists.forEach((list, i) => (list.created ??= i + 1));
 // Focus borders only belong to people moving with the keyboard. Without this the
@@ -248,6 +253,8 @@ let loudness = 1,
 const isPaused = () => audioEl.paused || pausing;
 let songs = new Map(),
   albums = new Map(),
+  // Albums and artists from the search that are not in the library. Only while Vinyra is open.
+  guests = new Map(),
   page = "home",
   visible = [],
   queue = [],
@@ -436,6 +443,9 @@ let playingFrom = null;
 // Albums can be pinned between the playlists. A pin has the key of its album, which holds
 // the songs. Its `ids` only find the album again when its key changes.
 const playlistOf = (key) => prefs.lists.find((p) => p.key === key && !p.pin);
+const albumAt = (key) => albums.get(key) || (guests.get(key)?.kind === "Album" ? guests.get(key) : undefined);
+// The services in the order their covers and details are used.
+const sourceOrder = () => prefs.sources || ["deezer", "apple", "spotify", "youtube"];
 const pinOf = (key) => prefs.lists.find((p) => p.key === key && p.pin);
 function addPin(album) {
   prefs.lists.push({
@@ -471,6 +481,8 @@ function followPins() {
   lastState = libraryState();
   storeLibrary();
 }
+// Only what is in the library. The pages of the live search are for looking and downloading,
+// so music never plays "from" them and they are not remembered on Home.
 function collection(key) {
   const list = playlistOf(key);
   if (list) return { ...list, rows: tracks(list.ids), kind: "Playlist" };
@@ -483,8 +495,9 @@ function collection(key) {
     };
   const album = albums.get(key);
   if (album) return { ...album, kind: "Album" };
-  const person = artistIndex.get(key);
-  return person && { ...person, kind: "Artist" };
+  // Saved keys can be from before accents were ignored.
+  const person = artistIndex.get(key) || (key?.startsWith("artist:") && artistIndex.get(artistKey(key.slice(7))));
+  return person ? { ...person, kind: "Artist" } : undefined;
 }
 function recent(field, value, limit) {
   prefs[field] = [
@@ -499,10 +512,19 @@ const primary = (name) =>
   (name || "")
     .split(/[,;]|\s+(?:feat\.?|ft\.?|featuring|&|with)\s+/i)[0]
     .trim();
+// Services write the same artist in different ways: "MF DOOM" and "MF Doom", "Beyonce" and
+// "Beyoncé", "Jay-Z" and "Jay Z". These are one artist. Any other difference is not ignored,
+// so two artists never become one.
+const nameKey = (name) =>
+  fold(name)
+    .replace(/[‘’´`]/g, "'")
+    .replace(/[-‐‑‒–—]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim() || normalize(name);
 const baseKey = (d) =>
   "album:" +
   JSON.stringify([
-    normalize(primary(artist(d))),
+    nameKey(primary(artist(d))),
     normalize(d.album.replace(/\s*[(\[][^)\]]*\bremaster(?:ed)?\b[^)\]]*[)\]]/gi, "")) ||
       normalize(d.album),
   ]);
@@ -544,14 +566,27 @@ function isCurrent(t) {
 const artist = (d) => d.album_artist || d.sanatci || "";
 const clockText = (s) =>
   Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+// "45 min 3 sec" for an album or a playlist
+function totalTime(rows) {
+  const all = Math.round(rows.reduce((sum, t) => sum + (t.d.sure || 0), 0));
+  const [h, m, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
+  if (h) return h + " hr" + (m ? ` ${m} min` : "");
+  return [m && m + " min", s && s + " sec"].filter(Boolean).join(" ");
+}
 // `key` names a playlist whose picture must not change when its songs are reordered:
 // the songs that made it are remembered for as long as they are in the playlist.
 // Lists use small covers, and cards and the top of a page larger ones. Loading the full
 // picture for each row would take much more memory.
-const sized = (image, size) => image.replace(/^(\/medya\/[^/?]+\/kapak)(?=\?|$)/, "$1/" + size);
+// Deezer and Apple give a tiny preview, so theirs is asked for in the size that is shown.
+const sized = (image, size) =>
+  catalogSize(image.replace(/^(\/medya\/[^/?]+\/kapak)(?=\?|$)/, "$1/" + size), size > 192 ? 500 : 250);
+// Both put the image size in the file name.
+function catalogSize(url, size) {
+  return url?.replace(/=w\d+-h\d+/, `=w${size}-h${size}`).replace(/\/\d+x\d+(?=(?:bb|-)[^/]*$)/, `/${size}x${size}`);
+}
 function cover(rows, mosaic = false, own = null, key = null, size = 192) {
   if (own)
-    return `<span class="art"><img draggable="false" loading="lazy" src="/cover/${esc(own)}" alt="" onerror="this.remove()"></span>`;
+    return `<span class="art"><img draggable="false" loading="lazy" src="/cover/${esc(own)}/${size}" alt="" onerror="this.remove()"></span>`;
   const images = new Map();
   const used = [];
   if (key && rows.length) {
@@ -559,6 +594,9 @@ function cover(rows, mosaic = false, own = null, key = null, size = 192) {
     const known = tracks(prefs.faces?.[key] || []).filter((t) => inside.has(t));
     rows = new Set([...known, ...rows]);
   }
+  // The cover in your own files goes before the catalog's picture of a missing song.
+  rows = [...rows];
+  if (rows.some((t) => t.remote)) rows.sort((x, y) => !!x.remote - !!y.remote);
   for (const t of rows) {
     const custom = prefs.covers?.[t.id];
     const image = coverUrl(custom) || t.art;
@@ -657,7 +695,7 @@ async function libraryScan(moving) {
       const credits = a.rows.map((t) => artist(t.d).split(/,\s*/));
       a.artist =
         credits[0]
-          .filter((person) => credits.every((names) => names.includes(person)))
+          .filter((person) => credits.every((names) => names.some((n) => nameKey(n) === nameKey(person))))
           .join(", ") || a.lead;
       const art = a.rows.find((t) => t.art)?.art;
       if (art) for (const t of a.rows) t.art ??= art;
@@ -669,6 +707,8 @@ async function libraryScan(moving) {
       );
     }
     indexArtists();
+    for (const t of songs.values()) t.artist = spell(t.artist);
+    for (const a of albums.values()) a.artist = spell(a.artist);
     followPins();
     refreshQueue();
     // Also used as an event handler, so only a real `true` counts.
@@ -776,10 +816,13 @@ function credits(text) {
   ];
 }
 function artistKey(name) {
-  return "artist:" + normalize(name);
+  return "artist:" + nameKey(name);
 }
+// Every artist has one spelling on all pages: the one most of your songs have. When two are
+// used as often, the one of the service that comes first in Settings wins.
 function indexArtists() {
   artistIndex.clear();
+  const spellings = new Map();
   for (const t of songs.values()) {
     for (const name of new Set([
       ...credits(t.artist),
@@ -789,14 +832,47 @@ function indexArtists() {
       if (!artistIndex.has(key)) artistIndex.set(key, { name, key, rows: [] });
       const rows = artistIndex.get(key).rows;
       if (rows.at(-1) !== t) rows.push(t);
+      if (!spellings.has(key)) spellings.set(key, new Map());
+      const used = spellings.get(key);
+      used.set(name, (used.get(name) || 0) + 1);
     }
   }
+  let services;
+  for (const [key, used] of spellings) {
+    if (used.size < 2) continue;
+    const most = Math.max(...used.values());
+    const best = [...used.keys()].filter((name) => used.get(name) === most);
+    services ??= best.length > 1 ? serviceSpellings() : null;
+    artistIndex.get(key).name = best.find((name) => name === services?.get(key)) || best[0];
+  }
+}
+// How the catalogs write the artists of the albums that were looked up.
+function serviceSpellings() {
+  const names = new Map();
+  const rows = [...releases.values()].flatMap(({ release }) => release?.rows || []);
+  const rank = (r) => sourceOrder().indexOf(String(r.id).split(":")[0]);
+  for (const r of rows.sort((x, y) => rank(x) - rank(y)))
+    for (const name of credits(r.artist)) if (!names.has(artistKey(name))) names.set(artistKey(name), name);
+  return names;
+}
+const spellName = (name) => artistIndex.get(artistKey(name))?.name || name;
+// The same text with each artist you have written like everywhere else.
+function spell(text) {
+  let at = 0;
+  for (const name of credits(text)) {
+    const found = text.indexOf(name, at);
+    if (found < 0) continue;
+    const right = spellName(name);
+    text = text.slice(0, found) + right + text.slice(found + name.length);
+    at = found + right.length;
+  }
+  return text || "";
 }
 function artistLinks(text) {
   return credits(text)
     .map((n) =>
       artistIndex.has(artistKey(n))
-        ? `<a class="artistLink" role="link" tabindex="0" data-page="${esc(artistKey(n))}">${esc(n)}</a>`
+        ? `<a class="artistLink" role="link" tabindex="0" data-page="${esc(artistKey(n))}">${esc(spellName(n))}</a>`
         : esc(n),
     )
     .join(", ");
@@ -861,9 +937,125 @@ function inOrder(place, items) {
   });
   return rows.map(([, a]) => a);
 }
+// Singles are only left out of the list of all albums. What counts is how the album came out,
+// not how many of its songs you have. The answers are kept by album.
+const singlesKey = "vinyra.singles.1";
+const singles = new Map();
+try {
+  for (const [key, single] of JSON.parse(localStorage.getItem(singlesKey) || "[]")) singles.set(key, single);
+} catch {
+  localStorage.removeItem(singlesKey);
+}
+function noteSingle(key, single) {
+  if (singles.get(key) === single) return;
+  singles.set(key, single);
+  localStorage.setItem(singlesKey, JSON.stringify([...singles]));
+}
+const releasedAsSingle = (release) => release.type === "single" || release.rows.length === 1;
+// true, false, or undefined while it is not known. A single has up to three songs.
+function isSingle(a) {
+  const rows = localRows(a);
+  if (rows.length > 3 || rows.some((t) => parseInt(t.d.track) > 3)) return false;
+  if (singles.has(a.key)) return singles.get(a.key);
+  loadReleases();
+  const known = releases.get(a.key);
+  return known?.lead === a.lead ? releasedAsSingle(known.release) : undefined;
+}
+// An album stays in the list until it is known to be a single.
+function shownAlbums() {
+  if (!prefs.hideSingles) return [...albums.values()];
+  checkSingles();
+  return [...albums.values()].filter((a) => !isSingle(a));
+}
+const seesAlbums = () => page === "albums" || (page === "home" && homeFilter === "albums");
+// Albums that got no answer are asked again after the next start.
+const askedSingles = new Set();
+let checkingSingles = false;
+const showChecking = () => $(".hideSingles")?.classList.toggle("checking", checkingSingles && !!prefs.hideSingles);
+// Albums that a download has just brought.
+const newAlbums = new Set();
+function noteNewAlbums(job) {
+  for (const { medya } of job.ogeler) {
+    const t = songs.get(medya);
+    if (t?.d.album) newAlbums.add(albumKey(t.d));
+  }
+  checkSingles();
+}
+// Looks up the albums that are not known yet, one after the other: new ones right after their
+// download, and older ones while the list of albums is open.
+async function checkSingles() {
+  if (checkingSingles) return;
+  const unknown = (a) => a?.lead && !askedSingles.has(a.key) && isSingle(a) === undefined;
+  const next = () => {
+    for (const key of newAlbums) {
+      newAlbums.delete(key);
+      if (unknown(albums.get(key))) return albums.get(key);
+    }
+    return prefs.hideSingles && seesAlbums() && [...albums.values()].find(unknown);
+  };
+  let a = next();
+  if (!a) return;
+  checkingSingles = true;
+  let drawn = Date.now(),
+    changed = false;
+  // The page is drawn first.
+  await Promise.resolve();
+  showChecking();
+  for (; a; a = next()) {
+    askedSingles.add(a.key);
+    const single = await lookupSingle(a);
+    if (single !== undefined) noteSingle(a.key, single);
+    if (single && page === a.key) renderLibrary();
+    changed ||= !!single;
+    // Cards leave together instead of one by one.
+    if (changed && Date.now() - drawn > 1500 && seesAlbums()) {
+      redrawCards();
+      showChecking();
+      changed = false;
+      drawn = Date.now();
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  checkingSingles = false;
+  if (changed && seesAlbums()) redrawCards();
+  showChecking();
+}
+async function lookupSingle(a) {
+  let failed = false;
+  for (const find of [fetchRelease, fetchReleaseBySongs])
+    for (const source of ["deezer", "apple"])
+      try {
+        const release = await find(a, source);
+        if (release) return releasedAsSingle(release);
+      } catch {
+        failed = true;
+      }
+  return failed ? undefined : namedLikeSong(a);
+}
+// For albums that no service knows: a single has the name of its song.
+function namedLikeSong(a) {
+  const rows = localRows(a);
+  return rows.length === 1 && looseKey(rows[0].title) === looseKey(a.name);
+}
+const NO_ALBUMS = '<p class="emptyPage">All of your albums are singles. Turn off Hide singles to see them.</p>';
+document.addEventListener("change", (e) => {
+  const box = e.target.closest?.(".hideSingles");
+  if (!box) return;
+  if (e.target.checked) prefs.hideSingles = true;
+  else delete prefs.hideSingles;
+  storeLibrary();
+  redrawCards();
+  // The same switch goes on, so its movement is not cut off.
+  $(".hideSingles")?.replaceWith(box);
+  showChecking();
+  e.target.focus({ preventScroll: true });
+});
 function orderBar(place) {
   const { by, down } = orderOf(place);
-  return `<div class="orderBar" role="group" aria-label="Sort">${Object.entries(ORDERS[place])
+  const singles = place === "albums"
+    ? `<label class="hideSingles" title="Hides albums that came out as a single. The songs stay in Songs, in search and on the artist's page."><i class="record" aria-hidden="true"></i>Hide singles<input type="checkbox" class="anahtar" role="switch" ${prefs.hideSingles ? "checked" : ""}></label>`
+    : "";
+  return `<div class="orderBar" role="group" aria-label="Sort">${singles}${Object.entries(ORDERS[place])
     .map(
       ([key, label]) =>
         `<button data-order="${place}:${key}" aria-pressed="${key === by}" class="${down ? "down" : ""}">${label}${key === "own" ? "" : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>'}</button>`,
@@ -929,12 +1121,12 @@ function albumGrid(items) {
 }
 function renderAlbums() {
   visible = [];
-  const items = inOrder("albums", [...albums.values()]);
+  const items = inOrder("albums", shownAlbums());
   $("#detail").innerHTML =
     pageHead("Albums", "albums") +
     (items.length
       ? albumGrid(items)
-      : '<p class="emptyPage">Songs with an album tag appear here.</p>');
+      : albums.size ? NO_ALBUMS : '<p class="emptyPage">Songs with an album tag appear here.</p>');
   syncPlayback();
 }
 
@@ -1004,8 +1196,22 @@ function songMenu(t, group, play) {
       ["Add to playlist", () => editList(local)],
     );
   }
-  if (remote.length && albums.has(page))
-    basic.push(["Download", () => downloadAlbum(albums.get(page), remote)]);
+  const job = albumJobs.get(page),
+    wanted = remote.filter((s) => !isHere(s) && !isComing(job, s.id)),
+    coming = remote.filter((s) => canCancel(job, s.id));
+  if (wanted.length)
+    basic.push([
+      wanted.length > 1 ? "Download " + songCount(wanted.length) : "Download",
+      () => {
+        clearSelection();
+        return albumAt(page) ? downloadAlbum(albumAt(page), wanted) : downloadFound(wanted);
+      },
+    ]);
+  if (coming.length)
+    basic.push([
+      coming.length > 1 ? `Cancel ${coming.length} downloads` : "Cancel download",
+      () => cancelSongs(coming.filter((s) => canCancel(job, s.id)).map((s) => job.items.get(s.id))),
+    ]);
   if (!t.remote) {
     edit.push(
       ["Find another version", () => forOne(findAnother)],
@@ -1022,11 +1228,15 @@ function songMenu(t, group, play) {
         },
       ]);
   }
-  if (t.d.album && albums.has(albumKey(t.d)) && page !== albumKey(t.d))
-    go.push(["Go to album", () => navigate(albumKey(t.d))]);
+  // A found song that you have leads to your own album of it.
+  const { d } = (t.found && (songs.get(arrived.get(t.id)) || songs.get(t.own))) || t;
+  if (d.album && albums.has(albumKey(d)) && page !== albumKey(d))
+    go.push(["Go to album", () => navigate(albumKey(d))]);
   const [first] = credits(t.artist);
   if (first && artistIndex.has(artistKey(first)) && page !== artistKey(first))
     go.push(["Go to " + first, () => navigate(artistKey(first))]);
+  if (!t.remote)
+    go.push(["Show in File Explorer", () => api("/api/show", t.id).catch((e) => tell(e.message))]);
   return [basic, edit, go];
 }
 function menuForRow(i) {
@@ -1036,7 +1246,10 @@ function menuForRow(i) {
   const group = selected.has(keyOf(t))
     ? visible.filter((s) => selected.has(keyOf(s)))
     : [t];
-  const groups = songMenu(t, group, ["Play", () => playCollection(visible, i)]);
+  const chosen = chosenSongs();
+  const groups = songMenu(t, group, chosen
+    ? ["Play " + songCount(chosen.length), () => playCollection(chosen, chosen.indexOf(t), page, true)]
+    : ["Play", () => playCollection(visible, i)]);
   const local = group.filter((s) => !s.remote);
   const list = playlistOf(page);
   if (list)
@@ -1097,24 +1310,33 @@ document.addEventListener("contextmenu", (e) => {
     sorter = e.target.closest("[data-sort],[data-order]"),
     playing = queue[position];
   let groups;
-  if (sorter) groups = sortMenu(sorter.dataset.order?.split(":")[0]);
+  const place = e.target.closest("#tablo > .song") ? runningPlace(e.target) : -1;
+  if (place >= 0) groups = [[["Cancel download", () => cancelSongs([place])]]];
+  else if (sorter) groups = sortMenu(sorter.dataset.order?.split(":")[0]);
   else if (row) groups = menuForRow(+row.dataset.row);
   else if (card) groups = collectionMenu(card.dataset.page);
   else if (e.target.closest("#detail .hero") && collection(page)) groups = collectionMenu(page);
-  else if (e.target.closest("#now") && playing)
+  else if (e.target.closest("#now, #nowArt") && playing)
     groups = songMenu(playing, [playing], [isPaused() ? "Play" : "Pause", togglePlayback]);
   else groups = [[["New playlist", () => editList()]], [["Settings", () => navigate("settings")]]];
   openMenu(e.clientX, e.clientY, groups);
 });
 
 // Asks before something is deleted or lost. `option` is [name, explanation] of a switch, which
-// is off at first. Answers false, or { option } with the choice.
-function askFirst(title, text, action, option) {
+// is off at first. Answers false, or { option } with the choice. `other` is a second way to
+// go on, for a question where nothing gets lost. Its answer is "other". `stay` names the
+// button that changes nothing.
+function askFirst(title, text, action, option, other, stay = "Cancel") {
   const dialog = $("#confirm");
   dialog.querySelector("h2").textContent = title;
   dialog.querySelector("p").textContent = text;
-  const yes = dialog.querySelector(".danger");
+  const yes = dialog.querySelector("[data-yes]"),
+    second = dialog.querySelector("[data-other]");
   yes.textContent = action;
+  yes.className = other ? "ana" : "danger";
+  second.hidden = !other;
+  second.textContent = other || "";
+  second.onclick = () => dialog.close("other");
   const row = dialog.querySelector("label"),
     choice = row.querySelector("input");
   row.hidden = !option;
@@ -1123,9 +1345,10 @@ function askFirst(title, text, action, option) {
   row.querySelector("small").textContent = option?.[1] || "";
   dialog.returnValue = "";
   yes.onclick = () => dialog.close("yes");
+  dialog.querySelector("[data-close]").textContent = stay;
   dialog.querySelector("[data-close]").onclick = () => dialog.close();
   dialog.showModal();
-  return new Promise((resolve) => (dialog.onclose = () => resolve(dialog.returnValue === "yes" && { option: choice.checked })));
+  return new Promise((resolve) => (dialog.onclose = () => resolve(dialog.returnValue === "other" ? "other" : dialog.returnValue === "yes" && { option: choice.checked })));
 }
 const plural = (n, word) => n + " " + word + (n === 1 ? "" : "s");
 async function askDeleteSongs(rows) {
@@ -1288,7 +1511,7 @@ menu.onkeydown = (e) => {
 function renderSettings() {
   const field = $("#folderPath");
   if (document.activeElement !== field) field.value = $("#klasor").value;
-  $("#askVersion").checked = prefs.versionMode !== "auto";
+  showSources();
   $("#motionEnabled").checked = prefs.motion !== false;
   $("#browseFolder").hidden = !window.ipc;
   $("#settingsInfo").textContent = scanned
@@ -1306,6 +1529,36 @@ window.setMusicFolder = async (path) => {
   const folder = path.trim();
   field.value = folder || saved;
   if (!folder || folder === saved) return;
+  const stay = (message) => {
+    field.value = saved;
+    if (message) tell(message);
+  };
+  // Vinyra's own files are in the folder used so far. They come along, or new ones are
+  // downloaded into the new folder.
+  try {
+    const { tools } = await api("/api/tools-folder", { klasor: folder });
+    if (tools) {
+      const busy = "Songs are still downloading. Change the folder when they are done.";
+      if (sonDurum?.calisiyor) return stay(busy);
+      const answer = await askFirst(
+        "Move the tools folder too?",
+        `Vinyra keeps its download tools, playlists and covers in ${tools}. Move them to the new folder, or download the tools again there. Your playlists come along either way. Your songs stay where they are.`,
+        "Move and restart",
+        null,
+        "Download again",
+      );
+      if (!answer) return stay();
+      if (sonDurum?.calisiyor) return stay(busy);
+      await api("/api/tools-folder", { klasor: folder, move: answer !== "other" });
+      if (answer === "other") return await newTools(folder);
+      $("#klasor").value = folder;
+      ayarlariKaydet();
+      // The library is in use until Vinyra closes, so it moves when it opens again.
+      return await restartNew();
+    }
+  } catch (e) {
+    return $("#klasor").value === folder ? tell(e.message) : stay(e.message);
+  }
   $("#klasor").value = folder;
   if (await libraryScan()) {
     ayarlariKaydet();
@@ -1316,10 +1569,50 @@ $("#folderPath").onchange = (e) => window.setMusicFolder(e.target.value);
 $("#browseFolder").onclick = () => window.ipc?.postMessage("folder");
 $("#openFolder").onclick = () =>
   api("/api/klasor-ac", { klasor: $("#klasor").value }).catch((e) => tell(e.message));
-$("#askVersion").onchange = (e) => {
-  prefs.versionMode = e.target.checked ? "single" : "auto";
-  save();
+// Which service gives the covers and details. Without a choice a link keeps those of its own
+// service.
+function showSources() {
+  const own = !!prefs.sources;
+  $("#sourceInfo").textContent = own
+    ? "Covers and song details come from the first service that knows the song. Spotify only counts for Spotify links, because it has no open search."
+    : "Automatic: songs from a link keep the cover and details of that service. Move a service to choose your own order.";
+  $("#sourceReset").hidden = !own;
+  const order = sourceOrder();
+  const list = order
+    .map(
+      (source, i) =>
+        `<li data-key="${source}"><b>${i + 1}</b><span>${SERVICES[source]}</span>${[-1, 1]
+          .map((way) => `<button type="button" data-move="${way}" title="Move ${way < 0 ? "up" : "down"}" aria-label="Move ${SERVICES[source]} ${way < 0 ? "up" : "down"}" ${order[i + way] ? "" : "disabled"}><svg viewBox="0 0 24 24"><path d="${way < 0 ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"/></svg></button>`)
+          .join("")}</li>`,
+    )
+    .join("");
+  setCards("#sourceOrder", list);
+}
+function setSources(order) {
+  if (order) prefs.sources = order;
+  else delete prefs.sources;
+  storeLibrary();
+  animateMoves(showSources);
+  // The album pages are looked up again in the new order.
+  releases?.clear();
+  localStorage.removeItem(cacheKey);
+  guests.clear();
+  online = { text: "", answers: new Map() };
+  libraryScan();
+}
+$("#sourceOrder").onclick = (e) => {
+  const button = e.target.closest("[data-move]");
+  if (!button) return;
+  const source = button.closest("li").dataset.key,
+    way = +button.dataset.move;
+  const order = [...sourceOrder()],
+    i = order.indexOf(source);
+  order.splice(i + way, 0, ...order.splice(i, 1));
+  setSources(order);
+  const items = $(`#sourceOrder [data-key="${source}"]`).querySelectorAll("button");
+  (items[way < 0 ? 0 : 1].disabled ? items[way < 0 ? 1 : 0] : items[way < 0 ? 0 : 1]).focus({ preventScroll: true });
 };
+$("#sourceReset").onclick = () => setSources(null);
 $("#motionEnabled").onchange = (e) => {
   prefs.motion = e.target.checked;
   document.documentElement.classList.toggle("motionOff", !prefs.motion);
@@ -1455,17 +1748,18 @@ function chooseCover(t) {
   }
   for (const b of dialog.querySelectorAll("[data-source]"))
     b.onclick = () => show(b.dataset.source);
+  const order = prefs.sources || ["apple", "deezer", "spotify", "youtube"];
+  $(".artSources").append(...order.map((source) => dialog.querySelector(`[data-source="${source}"]`)));
   dialog.showModal();
-  show("apple");
+  show(order[0]);
 }
 // Details of the version chosen last, next to the id the picker returns.
 let pickedVersion = {};
-async function chooseVersion(query, step, allowAuto) {
+async function chooseVersion(query, step) {
   const dialog = $("#versions");
   dialog.querySelector("h2").textContent = "Choose a version";
   $("#versionQuery").textContent = query;
   $("#versionStep").textContent = step;
-  $("#automaticVersion").hidden = !allowAuto;
   $("#versionResults").textContent = "Searching YouTube…";
   dialog.returnValue = "";
   dialog.showModal();
@@ -1499,7 +1793,6 @@ async function chooseVersion(query, step, allowAuto) {
     });
   return closed;
 }
-$("#automaticVersion").onclick = () => $("#versions").close("auto");
 $("#cancelVersion").onclick = () => $("#versions").close("");
 async function findAnother(t) {
   const base = t.title
@@ -1513,7 +1806,7 @@ async function findAnother(t) {
     .join(" - ")
     .replace(/[\r\n]/g, " ")
     .trim();
-  const id = await chooseVersion(q, "Another version", false);
+  const id = await chooseVersion(q, "Another version");
   if (!id) return;
   navigate("downloads");
   await baslat(q + " " + ayarlar().format, [], { [q]: id });
@@ -1530,7 +1823,15 @@ function syncSelection() {
     row.classList.toggle("selected", active);
     row.querySelector(".title").setAttribute("aria-pressed", String(active));
   }
+  showHeaderPlay();
 }
+// The selected songs, when there are enough to play them as a list of their own.
+function chosenSongs() {
+  const rows = selected.size > 1 ? selectedSongs(false).filter((t) => t.url) : [];
+  return rows.length > 1 ? rows : null;
+}
+const playsOnly = (rows) =>
+  position >= 0 && playingOnly && originalQueue.length === rows.length && rows.every((t) => originalQueue.includes(t));
 function clearSelection() {
   selected.clear();
   anchor = null;
@@ -1696,6 +1997,7 @@ function visitAt(delta) {
       key !== page &&
       (["home", "downloads", "settings", "all", "albums", "artists"].includes(key) ||
         (key === "search" && $("#search").value.trim()) ||
+        guests.has(key) ||
         collection(key))
     )
       return i;
@@ -1726,7 +2028,7 @@ function navigate(key, restoring = false) {
     anchor = null;
   }
   $("#libraryToggle").setAttribute("aria-expanded", "false");
-  if (key.startsWith("album:") && !albums.has(key))
+  if (key.startsWith("album:") && !albumAt(key))
     return tell("Album not found. Rescan your music folder in Settings.");
   if (key !== page && !restoring) {
     leavePage();
@@ -1781,7 +2083,7 @@ function songCard(t, i) {
  ${cover([t], false, null, null, 480)}<span class="shelfName">${esc(t.title)}</span><small>${esc(t.artist || "—")}</small></button>${playButton(`data-play="${i}"`, t.title)}</div>`;
 }
 function shelf(title, cards, { filter, all, place, grid } = {}) {
-  if (!cards.length) return "";
+  if (!cards.length && !grid) return "";
   return `<section class="shelf"><div class="shelfHead"><h2>${esc(title)}</h2>${filter && !all ? `<button data-filter="${filter}">Show all</button>` : place ? orderBar(place) : ""}</div>
  ${grid || `<div class="${all ? "shelfGrid" : "shelfRow"}">${(all ? cards : cards.slice(0, 20)).join("")}</div>`}</section>`;
 }
@@ -1851,7 +2153,7 @@ function renderHome() {
     const place = { lists: "lists", albums: "albums", artists: "people" }[homeFilter];
     const cards = {
       lists: () => [...likes, ...inOrder("lists", lists)].map(shelfCard),
-      albums: () => inOrder("albums", [...albums.values()]),
+      albums: () => inOrder("albums", shownAlbums()),
       artists: () => inOrder("people", [...artistIndex.values()]).map(shelfCard),
       songs: () => history.map(songCard),
     }[homeFilter]();
@@ -1859,7 +2161,7 @@ function renderHome() {
       shelf(chips.find(([key]) => key === homeFilter)[1], cards, {
         all: true,
         place,
-        grid: homeFilter === "albums" && albumGrid(cards),
+        grid: homeFilter === "albums" && albums.size && (cards.length ? albumGrid(cards) : NO_ALBUMS),
       }) || '<p class="emptyPage">Nothing here yet.</p>';
   }
   const hour = new Date().getHours();
@@ -1884,6 +2186,28 @@ function renderHome() {
 }
 
 // Search ignores case and accents, including the Turkish dotted and dotless i.
+// For searching: also without apostrophes and dots, so "dont" finds "Don't" and "mf doom"
+// finds "M.F. DOOM".
+const plainWords = (s) => fold(s).replace(/['’‘`´".]/g, "");
+// All words of a search, in any order.
+const searchWords = (text) => plainWords(text).split(/\s+/).filter(Boolean);
+const songWords = (t) => (t.words ??= plainWords([t.title, t.artist, t.d.album].join(" ")));
+// Is a typed word this one with another ending ("gözyaşlarını", "Gözyaşları"), or with one
+// wrong letter?
+function nearWord(typed, word) {
+  if (typed.length < 5 || word.length < 4) return false;
+  let same = 0;
+  while (same < word.length && typed[same] === word[same]) same++;
+  if (same >= 4 && same >= word.length - 1 && typed.length - same <= 4) return true;
+  // The first letter has to be right, or "house" would find "mouse".
+  if (!same || Math.abs(typed.length - word.length) > 1) return false;
+  const [a, b] = [typed.slice(same), word.slice(same)];
+  return a.slice(1) === b.slice(1) || a.slice(1) === b || a === b.slice(1);
+}
+const nearText = (words, text) => {
+  const known = text.split(/[^\p{L}\p{N}]+/u);
+  return words.length > 0 && words.every((w) => text.includes(w) || known.some((k) => nearWord(w, k)));
+};
 const fold = (s) =>
   (s || "")
     .toLocaleLowerCase("tr")
@@ -1896,7 +2220,7 @@ const finder = $("#finder");
 let finds = [],
   findAt = 0;
 function collectFinds() {
-  const words = fold($("#findText").value).split(/\s+/).filter(Boolean);
+  const words = searchWords($("#findText").value);
   if (!words.length) return [];
   const hit = (s) => words.every((w) => s.includes(w));
   const cards = [
@@ -1904,11 +2228,11 @@ function collectFinds() {
       "#detail:not([hidden]) :is(.shelfCard, .quickItem, .collections .card), .kap:not([hidden]) #tablo > .song",
     ),
   ]
-    .filter((el) => hit(fold(el.textContent)))
+    .filter((el) => hit(plainWords(el.textContent)))
     .map((el) => ({ el }));
   const rows = $("#trackRows")
     ? visible.flatMap((t, i) =>
-        hit((t.words ??= fold([t.title, t.artist, t.d.album].join(" ")))) ? [{ i }] : [],
+        hit(songWords(t)) ? [{ i }] : [],
       )
     : [];
   return [...cards, ...rows];
@@ -1985,35 +2309,9 @@ $("#findNext").onclick = () => moveFind(1);
 $("#findClose").onclick = closeFinder;
 
 const isLink = (s) => /^(?:https?:\/\/|spotify:)\S+$/i.test(s);
-function renderSearch() {
-  const text = $("#search").value.trim();
-  const words = fold(text).split(/\s+/).filter(Boolean);
-  const hit = (s) => words.length > 0 && words.every((w) => s.includes(w));
-  visible = [...songs.values()]
-    .filter((t) =>
-      hit((t.words ??= fold([t.title, t.artist, t.d.album].join(" ")))),
-    )
-    .map((t) => [fold(t.title).startsWith(words.join(" ")) ? 0 : 1, t])
-    .sort((a, b) => a[0] - b[0] || a[1].title.localeCompare(b[1].title, "tr"))
-    .map(([, t]) => t);
-  const named = (items) => items.filter((a) => hit(fold(a.name)));
-  const people = named([...artistIndex.values()]);
-  const discs = [...albums.values()].filter((a) =>
-    hit(fold(a.name + " " + a.artist)),
-  );
-  const lists = named(prefs.lists.filter((p) => !p.pin).map((p) => collection(p.key)));
-  $("#detail").innerHTML = `${shelf("Artists", people.map(shelfCard))}${shelf("Albums", discs.map(shelfCard))}${shelf("Playlists", lists.map(shelfCard))}
- ${
-   visible.length
-     ? `<h2>Songs</h2>${trackHeader()}`
-     : ""
- }<div id="trackRows"></div>`;
-  if (visible.length) renderTracks();
-  else if (!people.length && !discs.length && !lists.length)
-    $("#trackRows").textContent = "No results in your library.";
-}
 let searchTimer;
 function runSearch() {
+  searchOnline();
   clearTimeout(searchTimer);
   const text = $("#search").value.trim();
   if (!text) {
@@ -2105,10 +2403,15 @@ function renderTracks(album, p) {
     return `<div data-row="${i}" data-id="${esc(keyOf(t))}" class="song line ${t.remote ? "missing" : ""} ${current ? "current" : ""} ${chosen ? "selected" : ""}" ${t.remote ? "" : `data-song="${i}"`} ${p ? `data-tracks="${i}"` : ""}>
  <span class="trackNumber">${numbers.get(keyOf(t)) ?? i + 1}${t.remote ? "" : `<button data-play="${i}" aria-label="${playing ? "Pause" : "Play"} ${esc(t.title)}">${symbolSvg(playing ? "pause" : "play")}</button>`}</span>${cover([t])}
  <div class="trackText"><button class="title" aria-pressed="${chosen}">${esc(t.title)}</button><small>${artistLinks(t.artist)}</small></div>
- ${album ? "" : t.d.album ? albumLink(t.d) : "<span class=albumLink>—</span>"}<small class="length">${t.d.sure > 0 ? clockText(t.d.sure) : "—"}</small>
- ${album && ticks.has(t.id) ? `<button class="getTrack got" disabled title="Downloaded" aria-label="Downloaded">${getIcon(CHECK)}</button>` : t.remote && !isHere(t) ? `<button class="getTrack" data-get="${i}" title="Not downloaded · Download song" aria-label="Download ${esc(t.title)}">${getIcon(GET_ICON)}</button>` : ""}
+ ${album ? "" : t.found && t.d.album ? foundAlbumLink(t, i) : t.d.album ? albumLink(t.d) : "<span class=albumLink>—</span>"}<small class="length">${t.d.sure > 0 ? clockText(t.d.sure) : "—"}</small>
+ ${album && ticks.has(t.id) ? `<button class="getTrack got" disabled title="Downloaded" aria-label="Downloaded">${getIcon(CHECK)}</button>` : t.found && isHere(t) ? `<button class="getTrack got" disabled title="In your library" aria-label="In your library">${getIcon(CHECK)}</button>` : t.remote && !isHere(t) ? `<button class="getTrack" data-get="${i}" title="Not downloaded · Download song" aria-label="Download ${esc(t.title)}">${getIcon(GET_ICON)}</button>` : ""}
 </div>`;
   }
+  // YouTube Music does not say which album page it is.
+  const foundAlbumLink = (t, i) =>
+    t.found.album_id
+      ? `<button class="albumLink" data-found-album="${i}">${esc(t.d.album)}</button>`
+      : `<span class="albumLink">${esc(t.d.album)}</span>`;
   const template = document.createElement("template");
   drawRow = (i, song) => {
     template.innerHTML = markupForRow(i, song);
@@ -2198,7 +2501,7 @@ function setSort(sort) {
 
 // Slides list items from their old place to the new one after `change` moved them.
 const MOVING =
-  "#trackRows > .song, #playlists > .card, #tablo > .song, .shelfGrid > .shelfCard, .collections .card";
+  "#trackRows > .song, #sourceOrder > li, #playlists > .card, #tablo > .song, .shelfGrid > .shelfCard, .collections .card";
 // A pinned album can be in the sidebar and on the page at the same time.
 const itemKey = ({ dataset: d }) => d.id || (d.lists ? "side " + d.page : d.page) || d.key;
 const EASING = "cubic-bezier(0.22, 0.65, 0.32, 1)";
@@ -2385,7 +2688,7 @@ function renderLibrary(rebuild = true) {
     $("#playlistsTitle").textContent = prefs.lists.some((p) => p.pin) ? "Playlists and albums" : "Playlists";
   }
   // An open album or artist belongs to its tab.
-  const tab = albums.has(page) ? "albums" : artistIndex.has(page) ? "artists" : null;
+  const tab = albumAt(page) ? "albums" : artistIndex.has(page) || guests.has(page) ? "artists" : null;
   document
     .querySelectorAll("#library [data-page], #homeBtn")
     .forEach((el) => el.classList.toggle("active", el.dataset.page === page || el.dataset.page === tab));
@@ -2395,7 +2698,7 @@ function renderLibrary(rebuild = true) {
   $("#settingsPage").hidden = page !== "settings";
   $("#detail").hidden = ["downloads", "settings"].includes(page);
   $("#detail").classList.toggle("homePage", page === "home");
-  $("#detail").classList.toggle("albumPage", albums.has(page));
+  $("#detail").classList.toggle("albumPage", !!albumAt(page));
   if (page === "home" || page === "search") {
     if (page === "home") renderHome();
     else renderSearch();
@@ -2409,9 +2712,13 @@ function renderLibrary(rebuild = true) {
   }
   if (page === "artists") return renderArtists();
   if (page === "albums") return renderAlbums();
+  if (guests.get(page)?.kind === "Artist") {
+    renderFoundArtist(guests.get(page));
+    return syncPlayback();
+  }
   const profile = artistIndex.get(page);
   const p = playlistOf(page),
-    album = albums.get(page);
+    album = albumAt(page);
   if (album && !album.attempted && album.lead) openAlbum(album);
   const name =
     profile?.name ||
@@ -2434,14 +2741,14 @@ function renderLibrary(rebuild = true) {
   };
   order();
   $("#detail").innerHTML = `<div class="hero line">${cover(profile?.rows || rows, !!p || page === "likes", p?.cover, p?.key || (page === "likes" && page), 480)}<div>
- <small>${profile ? "Artist" : album ? "Album" : p ? "Playlist" : "Library"}</small>
- <h1 title="${esc(name)}">${esc(name)}</h1><div class="meta">${album?.artist ? artistLinks(album.artist) + " · " : ""}${album?.year ? album.year + " · " : ""}${songCount(visible.length)}</div>
+ <small>${profile ? "Artist" : album ? (isSingle(album) ? "Single" : "Album") : p ? "Playlist" : "Library"}</small>
+ <h1 title="${esc(name)}">${esc(name)}</h1><div class="meta">${album?.artist ? artistLinks(album.artist) + " · " : ""}${album?.year ? album.year + " · " : ""}${[songCount(visible.length), !profile && page !== "all" && totalTime(visible)].filter(Boolean).join(" · ")}</div>
  ${p?.about ? `<p class="about" title="${esc(p.about)}">${esc(p.about)}</p>` : ""}
  ${album ? `<small class="albumStatus">${catalogStatus(album)}</small>` : ""}
- <div class="actions">${visible.length ? '<button class="ana" id="collectionPlay"></button>' : ""}
+ <div class="actions">${visible.some((t) => t.url) ? '<button class="ana" id="collectionPlay"></button>' : ""}
  ${
    album
-     ? `${(album.complete ? !missingTracks(album).length : album.loading) ? "" : `<button id="download" title="Saved as ${ayarlar().format.toUpperCase()}. Change the format in Downloads.">Download full album</button>`}<button id="pin" aria-pressed="${!!pinOf(page)}" aria-label="Pin to playlists" title="${pinOf(page) ? "Unpin from playlists" : "Pin to playlists"}">${symbolSvg("pin")}</button>`
+     ? `${(album.complete ? !missingTracks(album).length : album.loading || isSingle(album)) ? "" : `<button id="download" title="Saved as ${ayarlar().format.toUpperCase()}. Change the format in Downloads.">Download full album</button>`}<button id="pin" ${albums.has(page) ? "" : "hidden"} aria-pressed="${!!pinOf(page)}" aria-label="Pin to playlists" title="${pinOf(page) ? "Unpin from playlists" : "Pin to playlists"}">${symbolSvg("pin")}</button>`
      : ""
  }
  ${p ? '<button id="addSongs">Add songs</button><button id="editDetails">Edit details</button>' : ""}</div></div></div>
@@ -2460,7 +2767,9 @@ function renderLibrary(rebuild = true) {
   syncPlayback();
   if ($("#collectionPlay"))
     $("#collectionPlay").onclick = () => {
-      if (visible.some((t) => t.id === queue[position]?.id)) togglePlayback();
+      const chosen = chosenSongs();
+      if (chosen && !playsOnly(chosen)) playCollection(chosen, 0, page, true);
+      else if (visible.some((t) => t.id === queue[position]?.id)) togglePlayback();
       else playCollection(visible, 0);
     };
   if (p) {
@@ -2482,38 +2791,213 @@ function renderLibrary(rebuild = true) {
       };
   }
 }
-// Covers grow or shrink to their new place while the names fade in.
+// Covers grow or shrink to their new place while the names fade in. They are painted on a
+// canvas over the list, in every frame in the size they have at that moment. Scaled copies
+// would become sharp only when they stop, which looks like a twitch at the end.
+const noteIcon = new Image();
+noteIcon.src =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 24 24' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'><path d='M9.5 17.5v-12l11-2v12M9.5 17.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0m11-2a3 3 0 1 1-6 0 3 3 0 1 1 6 0'/></svg>",
+  );
+// Like "object-fit: cover".
+function paintCover(ctx, img, x, y, w, h) {
+  const { naturalWidth: iw, naturalHeight: ih } = img;
+  if (!img.complete || !iw || !ih || !w || !h) return;
+  const part = Math.min(iw / w, ih / h);
+  const sw = w * part,
+    sh = h * part;
+  ctx.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+}
+let viewSwitch = null;
 function switchView(mode) {
   if (prefs.view === mode) return;
+  const library = $("#library");
   const cards = [...document.querySelectorAll("#playlists > .card")];
-  const before = cards.map((el) => el.querySelector(".art").getBoundingClientRect());
+  const dpr = devicePixelRatio;
+  const whole = (n) => Math.round(n * dpr) / dpr;
+  // Where something is drawn: always on whole pixels, whatever its size says.
+  const place = (el) => {
+    const r = el.getBoundingClientRect();
+    const x = whole(r.left),
+      y = whole(r.top);
+    return { x, y, w: whole(r.right) - x, h: whole(r.bottom) - y };
+  };
+  const round = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
+  const look = (card) => {
+    const art = card.querySelector(".art"),
+      at = place(art);
+    return {
+      ...at,
+      r: round(art),
+      ring: +(prefs.view === "grid" && card.classList.contains("active")),
+      // The pictures of a mosaic, as parts of the cover.
+      tiles: art.classList.contains("mosaic")
+        ? [...art.querySelectorAll("img")].map((img) => {
+            const p = place(img);
+            return { x: (p.x - at.x) / at.w, y: (p.y - at.y) / at.h, w: p.w / at.w, h: p.h / at.h };
+          })
+        : [],
+      plate: { ...place(card), r: round(card), colors: { [getComputedStyle(card).backgroundColor]: 1 } },
+    };
+  };
+  // A switch that is still running is taken over where it is.
+  const before = cards.map((card) => viewSwitch?.now.get(card) || look(card));
+  viewSwitch?.end();
   prefs.view = mode;
   save();
-  $("#library").classList.toggle("grid", mode === "grid");
+  library.classList.toggle("grid", mode === "grid");
   for (const name of ["grid", "list"]) $("#" + name).setAttribute("aria-pressed", mode === name);
   if (prefs.motion === false) return;
-  const timing = { duration: 420, easing: EASING };
-  // All places are read before anything moves.
-  const after = cards.map((el) => el.querySelector(".art").getBoundingClientRect());
-  cards.forEach((el, i) => {
-    const [from, to] = [before[i], after[i]];
-    if (!from.width || !to.width) return;
-    el.querySelector(".art").animate(
-      [
-        {
-          transformOrigin: "0 0",
-          transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`,
-        },
-        { transformOrigin: "0 0", transform: "none" },
-      ],
-      timing,
-    );
-    if (mode === "list")
-      el.querySelector(".cardLabel").animate(
-        [{ opacity: 0, transform: "translateX(-10px)" }, { opacity: 0, transform: "translateX(-10px)", offset: 0.25 }, { opacity: 1, transform: "none" }],
-        timing,
-      );
-  });
+  const after = cards.map(look);
+  const box = place(library);
+  const seen = (p) => p.w && p.y + p.h > box.y && p.y < box.y + box.h;
+  const shown = cards.map((card, i) => ({ card, from: before[i], to: after[i] }))
+    .filter(({ from, to }) => from.w && to.w && (seen(from) || seen(to)));
+  if (!shown.length) return;
+
+  const surface = (id) => {
+    const canvas = document.createElement("canvas");
+    canvas.id = id;
+    canvas.width = Math.round(box.w * dpr);
+    canvas.height = Math.round(box.h * dpr);
+    canvas.style.cssText = `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`;
+    const ctx = canvas.getContext("2d");
+    ctx.imageSmoothingQuality = "medium";
+    return { canvas, ctx };
+  };
+  const covers = surface("viewSwitch"),
+    // The backgrounds of the cards move too, but behind the names, so they are in the panel.
+    plates = surface("viewPlates");
+  const accent = getComputedStyle(library).getPropertyValue("--accent"),
+    // Lines are as thick as whole pixels allow.
+    line = Math.floor(2 * dpr) / dpr,
+    gap = Math.floor(dpr) / dpr;
+  for (const one of shown) {
+    const art = one.card.querySelector(".art");
+    one.images = [...art.querySelectorAll("img")];
+    // Drawn at once when they are seen again, not a moment later.
+    for (const img of one.images) img.decoding = "sync";
+    one.back = one.to.tiles.length ? getComputedStyle(art).backgroundColor : null;
+  }
+
+  const mix = (a, b, k) => a + (b - a) * k;
+  const between = (a, b, k) => {
+    const p = {};
+    for (const key of ["x", "y", "w", "h", "r"]) p[key] = mix(a[key], b[key], k);
+    return p;
+  };
+  const shape = (ctx, { x, y, w, h, r }, out = 0) => {
+    ctx.beginPath();
+    ctx.roundRect(x - out, y - out, w + 2 * out, h + 2 * out, r + out);
+  };
+  const now = new Map();
+  const paint = (k) => {
+    for (const { ctx } of [covers, plates]) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.setTransform(dpr, 0, 0, dpr, -box.x * dpr, -box.y * dpr);
+    }
+    for (const { card, from, to, images, back } of shown) {
+      const p = between(from, to, k);
+      p.ring = mix(from.ring, to.ring, k);
+      p.tiles = to.tiles.map((tile, i) => between({ r: 0, ...(from.tiles[i] || tile) }, { r: 0, ...tile }, k));
+      p.plate = between(from.plate, to.plate, k);
+      p.plate.colors = {};
+      for (const color of new Set([...Object.keys(from.plate.colors), ...Object.keys(to.plate.colors)]))
+        p.plate.colors[color] = mix(from.plate.colors[color] || 0, to.plate.colors[color] || 0, k);
+      now.set(card, p);
+
+      shape(plates.ctx, p.plate);
+      for (const [color, strength] of Object.entries(p.plate.colors)) {
+        plates.ctx.globalAlpha = strength;
+        plates.ctx.fillStyle = color;
+        plates.ctx.fill();
+      }
+
+      const { ctx } = covers;
+      ctx.save();
+      shape(ctx, p);
+      ctx.clip();
+      if (!images.length) {
+        const fill = ctx.createLinearGradient(p.x, p.y, p.x + p.w, p.y + p.h);
+        fill.addColorStop(0, "#512d2c");
+        fill.addColorStop(0.6, "#b25748");
+        fill.addColorStop(1, "#f4a093");
+        ctx.fillStyle = fill;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        paintCover(ctx, noteIcon, p.x + p.w / 4, p.y + p.h / 4, p.w / 2, p.h / 2);
+      } else if (p.tiles.length) {
+        ctx.fillStyle = back;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        images.forEach((img, i) => {
+          const t = p.tiles[i];
+          if (t) paintCover(ctx, img, p.x + t.x * p.w, p.y + t.y * p.h, t.w * p.w, t.h * p.h);
+        });
+      } else paintCover(ctx, images[0], p.x, p.y, p.w, p.h);
+      ctx.restore();
+      if (p.ring) {
+        ctx.globalAlpha = p.ring;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = line;
+        shape(ctx, p, gap + line / 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+  };
+
+  // Starts and stops gently.
+  const timing = { duration: 340, easing: "cubic-bezier(0.45, 0.05, 0.25, 1)", fill: "both" };
+  const clear = "rgba(0, 0, 0, 0)";
+  const hiding = shown.map(({ card }) => card.animate([{ backgroundColor: clear }, { backgroundColor: clear }], timing));
+  const names = [];
+  // By color and not by opacity, which would change how the letters are drawn.
+  if (mode === "list")
+    for (const { card } of shown)
+      for (const text of card.querySelectorAll(".cardLabel, .cardLabel small"))
+        names.push(text.animate([{ color: "transparent" }, { color: "transparent", offset: 0.25 }, { color: getComputedStyle(text).color }], timing));
+  library.classList.add("switching");
+  paint(0);
+  library.append(plates.canvas);
+  document.body.append(covers.canvas);
+  const clock = covers.canvas.animate(null, timing);
+
+  const { scrollTop } = library;
+  const scrolled = () => library.scrollTop !== scrollTop && run.end();
+  // The real cards are seen again, exactly where the painted ones stopped.
+  const reveal = () => {
+    library.classList.remove("switching");
+    plates.canvas.remove();
+    for (const a of [...hiding, ...names]) a.cancel();
+  };
+  const run = {
+    now,
+    end() {
+      if (viewSwitch !== run) return;
+      viewSwitch = null;
+      reveal();
+      library.removeEventListener("scroll", scrolled);
+      window.removeEventListener("resize", run.end);
+      covers.canvas.remove();
+    },
+  };
+  viewSwitch = run;
+  library.addEventListener("scroll", scrolled);
+  window.addEventListener("resize", run.end);
+  let left = 3;
+  const frame = () => {
+    if (viewSwitch !== run) return;
+    const k = clock.effect.getComputedTiming().progress ?? 1;
+    if (left === 3) paint(k);
+    if (k === 1) {
+      if (left === 3) reveal();
+      // The last picture stays a moment, until the covers under it are surely drawn.
+      if (!left--) return run.end();
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 for (const mode of ["list", "grid"]) $("#" + mode).onclick = () => switchView(mode);
 function editList(song) {
@@ -2568,8 +3052,12 @@ document.addEventListener("click", (e) => {
   }
 
   if (b.dataset.get != null) {
-    const album = albums.get(page);
-    if (album) downloadAlbum(album, visible[+b.dataset.get]);
+    const album = albumAt(page),
+      t = visible[+b.dataset.get],
+      job = albumJobs.get(page);
+    if (isComing(job, t.id)) askCancel(t.title, () => (canCancel(job, t.id) ? job.items.get(t.id) : -1));
+    else if (album) downloadAlbum(album, t);
+    else downloadFound([t]);
     return;
   }
   if (choice != null) {
@@ -2580,7 +3068,10 @@ document.addEventListener("click", (e) => {
 
   if (play != null && !visible[play].url) return tell("This song cannot be played.");
   if (play != null) {
+    const chosen = chosenSongs(),
+      at = chosen ? chosen.indexOf(visible[play]) : -1;
     if (isCurrent(visible[play])) togglePlayback();
+    else if (at >= 0) playCollection(chosen, at, page, true);
     else playCollection(visible, Number(play));
   }
 });
@@ -2658,16 +3149,16 @@ function openPicker(list) {
 }
 const PICK_ORDERS = { songs: "pickSongs", artists: "pickArtists", albums: "pickAlbums" };
 function pickItems() {
-  const words = fold($("#pickText").value).split(/\s+/).filter(Boolean);
+  const words = searchWords($("#pickText").value);
   const hit = (text) => words.every((w) => text.includes(w));
   const { kind, inside } = picker;
   if (inside || kind === "songs") {
     const rows = inside ? localRows(collection(inside)) : [...songs.values()];
-    const found = rows.filter((t) => hit((t.words ??= fold([t.title, t.artist, t.d.album].join(" ")))));
+    const found = rows.filter((t) => hit(songWords(t)));
     return inside ? found : inOrder("pickSongs", found);
   }
   const found = [...(kind === "albums" ? albums : artistIndex).values()].filter(
-    (a) => localRows(a).length && hit(fold(a.name + " " + (a.artist || ""))),
+    (a) => localRows(a).length && hit(plainWords(a.name + " " + (a.artist || ""))),
   );
   return inOrder(PICK_ORDERS[kind], found);
 }
@@ -3649,8 +4140,8 @@ document.addEventListener("dragstart", (e) => {
   if (!e.target.closest?.("input, textarea")) e.preventDefault();
 });
 
-const cacheKey = "vinyra.releases.2";
-localStorage.removeItem("vinyra.releases.1");
+const cacheKey = "vinyra.releases.3";
+for (const old of [1, 2]) localStorage.removeItem("vinyra.releases." + old);
 let releases;
 function loadReleases() {
   if (releases) return;
@@ -3683,6 +4174,7 @@ function openAlbum(a) {
 function cacheRelease(a, release) {
   releases.delete(a.key);
   releases.set(a.key, { lead: a.lead, time: Date.now(), release });
+  noteSingle(a.key, releasedAsSingle(release));
   while (releases.size > 60) releases.delete(releases.keys().next().value);
   try {
     let data = JSON.stringify([...releases]);
@@ -3695,7 +4187,8 @@ function cacheRelease(a, release) {
     localStorage.removeItem(cacheKey);
   }
 }
-const letters = (s) => normalize(s).replace(/[^\p{L}\p{N}]/gu, "");
+// "KIŞ" and "Kış" are the same word, so both kinds of i count as one.
+const letters = (s) => normalize(s).replaceAll("ı", "i").replace(/[^\p{L}\p{N}]/gu, "");
 function titleKey(name) {
   return letters(
     normalize(name).replace(/\s*[(\[]?(?:feat\.?|ft\.?|featuring)\s+.*$/i, ""),
@@ -3834,8 +4327,8 @@ async function readRelease(a, source, match) {
       album: a.name,
       album_artist: albumArtist,
       sure: dz ? r.duration : r.trackTimeMillis / 1000,
-      track: r.trackNumber || i + 1,
-      disc: r.discNumber || 1,
+      track: r.trackNumber || r.track_position || i + 1,
+      disc: r.discNumber || r.disk_number || 1,
     },
   }));
   return {
@@ -3857,13 +4350,13 @@ function combineRelease(a, release) {
     if (i === -1) i = remaining.findIndex((local) => sameSong(local.title, remote.title));
     // Already in the library with another album: that file is played here too.
     if (i === -1 && isHere(remote)) return songs.get(arrived.get(remote.id));
-    if (i === -1) return { ...remote, d: { ...remote.d, group: a.key } };
+    if (i === -1) return { ...remote, artist: spell(remote.artist), d: { ...remote.d, group: a.key } };
     return remaining.splice(i, 1)[0];
   });
   if (remaining.length === localCount) return false;
   // Preserve extra local versions even when the catalog lists another edition.
   a.rows = rows.concat(remaining);
-  a.artist = release.albumArtist;
+  a.artist = spell(release.albumArtist);
   a.year = release.year || a.year;
   a.foundAs = release.name && letters(release.name) !== letters(a.name) ? release.name : "";
   a.complete = true;
@@ -3874,13 +4367,10 @@ function lookupAlbum(a) {
   a.attempted = true;
   a.loading = (async () => {
     await Promise.resolve();
+    let failed = false;
     try {
-      for (const [find, source] of [
-        [fetchRelease, "deezer"],
-        [fetchRelease, "apple"],
-        [fetchReleaseBySongs, "deezer"],
-        [fetchReleaseBySongs, "apple"],
-      ]) {
+      const sources = sourceOrder().filter((source) => ["deezer", "apple"].includes(source));
+      for (const [find, source] of [fetchRelease, fetchReleaseBySongs].flatMap((find) => sources.map((s) => [find, s]))) {
         try {
           const release = await find(a, source);
           if (combineRelease(a, release)) {
@@ -3888,13 +4378,14 @@ function lookupAlbum(a) {
             return true;
           }
         } catch {
-          continue;
+          failed = true;
         }
       }
+      if (!failed && isSingle(a) === undefined) noteSingle(a.key, namedLikeSong(a));
       return false;
     } finally {
       a.loading = null;
-      if (page === a.key && albums.get(page) === a) renderLibrary();
+      if (page === a.key && albumAt(page) === a) renderLibrary();
     }
   })();
   return a.loading;
@@ -3902,7 +4393,8 @@ function lookupAlbum(a) {
 // Songs of album pages that were downloaded since Vinyra opened, with the file each
 // became. It is the answer even when the file has another title or album.
 const arrived = new Map();
-const isHere = (t) => songs.has(arrived.get(t.id));
+// `own` is your file of a song in the live search.
+const isHere = (t) => songs.has(arrived.get(t.id)) || songs.has(t.own);
 // Songs that are playable before the library was read again.
 const landing = new Map();
 // Songs whose tick is showing. Each one has its own time.
@@ -3921,7 +4413,7 @@ function noteArrived() {
 function landSong(job, id, file) {
   arrived.set(id, file);
   showTick(file);
-  const a = albums.get(job.key),
+  const a = albumAt(job.key),
     old = a?.rows.find((t) => t.id === id);
   if (!old || a.rows.some((t) => t.id === file)) return;
   let song = songs.get(file);
@@ -3933,7 +4425,7 @@ function landSong(job, id, file) {
       d: { ...old.d, group: a.key },
       url: `/medya/${file}?v=${Date.now()}`,
       added: Date.now(),
-      art: a.rows.find((t) => !t.remote && t.art)?.art || old.art,
+      art: a.rows.find((t) => !t.remote && t.art && albumKey(t.d) === a.key)?.art || old.art,
     };
     songs.set(file, song);
     landing.set(file, song);
@@ -3977,19 +4469,21 @@ function catalogStatus(a) {
         : "All songs downloaded") + (a.foundAs ? ` · found as ${esc(a.foundAs)}` : "")
     );
   }
+  // There is nothing more to get.
+  if (isSingle(a)) return "";
   return a.loading
     ? "Looking up the album…"
     : 'Only your own songs · <button id="lookup">Search again</button>';
 }
-// Deezer and Apple put the image size in the file name.
 function fullCover(url) {
-  return url?.replace(/\/\d+x\d+(?=(?:bb|-)[^/]*$)/, "/1000x1000");
+  return catalogSize(url, 1000);
 }
 async function downloadAlbum(a, one) {
   if (!a.complete && !(await lookupAlbum(a)))
     return tell("Could not find the full album.");
-  const rows = (one ? [one].flat() : missingTracks(a)).filter((t) => !isComing(albumJobs.get(a.key), t.id));
-  if (!rows.length) return tell(missingTracks(a).length ? "Already downloading." : "All songs downloaded.");
+  return startPageJob(a.key, a.name, one ? [one].flat() : missingTracks(a), (rows) => startAlbumSongs(a, rows));
+}
+function startAlbumSongs(a, rows) {
   const batch = rows
     .map(
       (t) =>
@@ -4008,27 +4502,32 @@ async function downloadAlbum(a, one) {
     cover: fullCover(t.art),
     duration: Math.round(t.d.sure || 0),
   }));
-  // The page stays open and shows how far its songs are.
-  const job = albumJobs.get(a.key) || { key: a.key, name: a.name, no: 0, items: new Map(), landed: new Set() };
-  albumJobs.set(a.key, job);
+  return baslat(batch, tags, {}, { name: a.name, cover: tags[0].cover });
+}
+// Downloads songs from their page, which stays open and shows how far they are.
+async function startPageJob(key, name, wanted, start) {
+  const rows = wanted.filter((t) => !isHere(t) && !isComing(albumJobs.get(key), t.id));
+  if (!rows.length) return tell(wanted.some((t) => !isHere(t)) ? "Already downloading." : "All songs downloaded.");
+  const job = albumJobs.get(key) || { key, name, no: 0, items: new Map(), landed: new Set() };
+  albumJobs.set(key, job);
   for (const t of rows) {
     job.items.set(t.id, -1);
     job.landed.delete(t.id);
   }
   showAlbumJob();
-  const started = await baslat(batch, tags, {}, { name: a.name, cover: tags[0].cover });
+  const started = await start(rows);
   if (!started) {
     for (const t of rows) job.items.delete(t.id);
-    if (!job.items.size) albumJobs.delete(a.key);
+    if (!job.items.size) albumJobs.delete(key);
     if (page !== "downloads") tell($("#uyari").textContent);
-    if (page === a.key) renderLibrary();
+    if (page === key) renderLibrary();
     return;
   }
   // Songs of an earlier download are not part of this one.
   if (job.no && job.no !== started.no)
     for (const [id, i] of job.items) if (i >= 0) job.items.delete(id);
   job.no = started.no;
-  albumJobs.set(a.key, job);
+  albumJobs.set(key, job);
   rows.forEach((t, i) => job.items.set(t.id, started.places[i]));
   showAlbumJob();
 }
@@ -4044,36 +4543,69 @@ const jobStatus = (job, id) => {
   return { o, status: o?.durum || "bekliyor" };
 };
 const isComing = (job, id) => !!job?.items.has(id) && !["hata", "iptal"].includes(jobStatus(job, id).status);
+const CANCELLABLE = ["bekliyor", "araniyor", "indiriliyor", "isleniyor"];
+// Songs that were just sent have no place in the download yet.
+const canCancel = (job, id) =>
+  job?.items.get(id) >= 0 && !!sonDurum?.calisiyor && job.no === sonDurum.no && CANCELLABLE.includes(jobStatus(job, id).status);
+async function cancelSongs(places) {
+  places = places.filter((place) => place >= 0);
+  if (!places.length) return;
+  try {
+    await api("/api/cancel", { no: sonDurum.no, songs: places });
+    await anketle();
+  } catch (e) {
+    tell(e.message);
+  }
+}
+// `place` is asked again after the answer, because the song may be done by then.
+async function askCancel(title, place) {
+  if (place() < 0) return;
+  const { no } = sonDurum;
+  const sure = await askFirst(`Cancel “${title}”?`, "This song will not be downloaded. The others go on.", "Cancel download", null, null, "Keep downloading");
+  if (sure && sonDurum.no === no) cancelSongs([place()]);
+}
 function showAlbumJob() {
   const job = albumJobs.get(page);
   if (!job) return;
   let part = 0,
-    done = 0;
+    done = 0,
+    out = 0;
   for (const id of job.items.keys()) {
     const { o, status } = jobStatus(job, id);
     const ready = ["tamam", "atlandi"].includes(status);
-    const failed = ["hata", "iptal"].includes(status);
+    const failed = status === "hata",
+      cancelled = status === "iptal";
+    if (cancelled) out++;
     const share = ready || failed ? 1 : status === "indiriliyor" ? o.yuzde / 125 : ["isleniyor", "dogrulaniyor"].includes(status) ? 0.85 : 0;
-    part += share;
+    if (!cancelled) part += share;
     if (ready) done++;
     const button = $(`#trackRows > [data-id="${CSS.escape(id)}"] .getTrack`);
     if (!button) continue;
-    button.classList.toggle("getting", !ready && !failed);
+    button.classList.toggle("getting", !ready && !failed && !cancelled);
     button.classList.toggle("got", ready);
     button.classList.toggle("failed", failed);
-    button.disabled = !failed;
+    button.disabled = !failed && !cancelled && !canCancel(job, id);
     button.style.setProperty("--part", share * 100);
-    button.title = ready ? "Downloaded" : failed ? "Not downloaded · Try again" : share ? `Downloading · ${Math.round(share * 100)}%` : "Waiting";
+    button.title = ready ? "Downloaded" : cancelled ? "Not downloaded · Download song" : failed ? "Not downloaded · Try again" : (share ? `Downloading · ${Math.round(share * 100)}%` : "Waiting") + " · Click to cancel";
     button.querySelector("path").setAttribute("d", ready ? CHECK : GET_ICON);
   }
   // The rest of the album can still be added while only some songs are coming.
   const header = $("#download"),
-    album = albums.get(page);
-  if (!header || !album || missingTracks(album).some((t) => !job.items.has(t.id))) return;
+    album = albumAt(page);
+  if (!header || !album || missingTracks(album).some((t) => !isComing(job, t.id) && jobStatus(job, t.id).status !== "hata")) {
+    // Songs that were cancelled can be downloaded again.
+    if (header?.classList.contains("getting")) {
+      header.disabled = false;
+      header.classList.remove("getting");
+      header.textContent = "Download full album";
+    }
+    return;
+  }
+  const count = job.items.size - out;
   header.disabled = true;
   header.classList.add("getting");
-  header.style.setProperty("--done", (100 * part) / job.items.size + "%");
-  header.textContent = sonDurum?.durdur_istendi ? "Stopping…" : `Downloading ${done} of ${job.items.size}`;
+  header.style.setProperty("--done", (100 * part) / (count || 1) + "%");
+  header.textContent = sonDurum?.durdur_istendi ? "Stopping…" : `Downloading ${done} of ${count}`;
 }
 function takeAlbumJobs(no) {
   const jobs = [...albumJobs.values()].filter((job) => job.no === no);
@@ -4085,11 +4617,13 @@ function endAlbumJobs(jobs, items) {
   if (!jobs.length) return;
   if (jobs.some((job) => job.key === page)) renderMoving();
   if (page === "downloads") return;
-  const all = jobs.flatMap((job) => [...job.items.values()]).map((i) => items[i]?.durum);
+  const all = jobs.flatMap((job) => [...job.items.values()]).map((i) => items[i]?.durum).filter((status) => status !== "iptal");
+  // Everything was cancelled.
+  if (!all.length) return;
   const failed = all.filter((status) => !["tamam", "atlandi"].includes(status)).length;
   tell(
     failed
-      ? songCount(failed) + " could not be downloaded. Open Downloads to try again."
+      ? songCount(failed) + " could not be downloaded. Open Downloads to choose a version or try again."
       : `${songCount(all.length)} downloaded · ${jobs.map((job) => job.name).join(", ")}`,
   );
 }
@@ -4204,8 +4738,85 @@ function slideTo(to, row) {
   requestAnimationFrame(glideFrame);
 }
 $("#now").addEventListener("click", (e) => {
-  if (e.target.closest(".playingTitle,.art")) showPlaying();
+  if (e.target.closest(".playingTitle")) showPlaying();
+  // A narrow window has no side panel to show it in.
+  else if (e.target.closest(".art") && queue[position]) innerWidth > 660 ? enlargeNow(true) : showPlaying();
 });
+$("#nowArt").onclick = () => enlargeNow(false);
+// The cover of the playing song, large at the bottom of the side panel.
+function drawNowArt() {
+  const t = queue[position];
+  document.body.classList.toggle("bigArt", !!(prefs.bigArt && t));
+  setCards("#nowArt", prefs.bigArt && t ? cover([t], false, null, null, 480) : "");
+}
+// The cover grows out of the player and shrinks back into it. The name and the heart move
+// along, and the side panel gives way exactly as fast as the cover needs the room.
+let enlarging = [];
+function enlargeNow(on) {
+  const art = () => $(prefs.bigArt ? "#nowArt .art" : "#now .art"),
+    beside = [$("#now > div"), $("#like")],
+    panel = $("#library");
+  const from = art().getBoundingClientRect(),
+    lefts = beside.map((el) => el.getBoundingClientRect().left),
+    edge = () => parseFloat(getComputedStyle(panel).bottom) || 0;
+  const oldEdge = edge();
+  for (const motion of enlarging) motion.cancel();
+  prefs.bigArt = on;
+  storeLibrary();
+  drawNowArt();
+  if (prefs.motion === false) return;
+  const to = art().getBoundingClientRect(),
+    newEdge = edge();
+  const timing = { duration: 340, easing: EASING };
+  // The ground behind the cover, as high as the panel has given way.
+  const ground = document.createElement("div");
+  ground.id = "nowGround";
+  document.body.append(ground);
+  const base = Math.min(oldEdge, newEdge),
+    high = Math.abs(newEdge - oldEdge);
+  ground.style.height = high + "px";
+  const cut = (at) => ({ clipPath: `inset(${high - (at - base)}px 0 0)` });
+  const rise = ground.animate([cut(oldEdge), cut(newEdge)], timing);
+  rise.onfinish = rise.oncancel = () => ground.remove();
+  enlarging = [rise, panel.animate([{ bottom: oldEdge + "px" }, { bottom: newEdge + "px" }], timing)];
+  if (from.width && to.width)
+    enlarging.push(art().animate(
+      [
+        { transformOrigin: "0 0", transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})` },
+        { transformOrigin: "0 0", transform: "none" },
+      ],
+      timing,
+    ));
+  // Both are measured before one of them moves.
+  const moved = beside.map((el, i) => lefts[i] - el.getBoundingClientRect().left);
+  beside.forEach((el, i) => enlarging.push(el.animate([{ translate: moved[i] + "px 0" }, { translate: "0 0" }], timing)));
+}
+// The cover of the open page in full quality. The small one is behind it until it is loaded.
+function wholePicture(src) {
+  const own = src.replace(/^(\/medya\/[^/?]+\/kapak|\/cover\/[^/?]+)\/\d+/, "$1");
+  return own === src ? catalogSize(src, /\.mzstatic\.com\//.test(src) ? 2000 : 1000) : own;
+}
+$("#detail").addEventListener("click", (e) => {
+  const art = e.target.closest(".hero .art");
+  const pictures = [...(art?.querySelectorAll("img") || [])].map((img) => img.getAttribute("src"));
+  if (!pictures.length) return;
+  const box = document.createElement("span");
+  box.className = "art" + (pictures.length > 1 ? " mosaic" : "");
+  for (const src of pictures) {
+    const img = new Image();
+    img.draggable = false;
+    img.style.background = `url(${JSON.stringify(src)}) center / cover`;
+    img.onerror = () => {
+      img.onerror = null;
+      img.src = src;
+    };
+    img.src = wholePicture(src);
+    box.append(img);
+  }
+  $("#coverView").replaceChildren(box);
+  $("#coverView").showModal();
+});
+$("#coverView").onclick = () => $("#coverView").close();
 // Paint that splashes out of a heart, the same on its left and right: three drops with
 // their tip toward the heart. They follow its outline, so all have the same gap to it.
 // Each has a point of the right half of the drawn heart, the direction away from it, and
@@ -4287,6 +4898,7 @@ function updateNow() {
   $("#now").innerHTML =
     cover(t ? [t] : []) +
     `<div>${t ? `<button class="playingTitle" title="Show in ${esc(playingPlace().name)}">${esc(t.title)}</button>` : "Vinyra"}<small>${artistLinks(t?.artist)}</small></div>`;
+  drawNowArt();
   const liked = t && prefs.likes.includes(t.id);
   icon("like", "heart");
   if (!$("#like .paint")) {
@@ -4423,6 +5035,8 @@ let repeatMode = 0,
   originalQueue = [],
   // How the list was sorted when it was started
   playingSort = null,
+  // Only the songs that were selected play, not the whole list.
+  playingOnly = false,
   // The playing song after it was taken out of its list. It plays to its end.
   guest = null,
   // The rows of the open list after a change, as the songs they were before. A new one is
@@ -4449,7 +5063,8 @@ function refreshQueue() {
 function followList(rows, own = false) {
   if (position < 0 || !(playingFrom === "likes" || playlistOf(playingFrom))) return;
   const now = queue[position];
-  const list = sortSongs(collection(playingFrom).rows.filter((t) => t.url), playingSort || {});
+  let list = sortSongs(collection(playingFrom).rows.filter((t) => t.url), playingSort || {});
+  if (playingOnly && !rows && originalQueue.every((t) => list.includes(t))) return;
   if (list.length === originalQueue.length && list.every((t, i) => t === originalQueue[i]) && !rows) return;
   const before =
     rows?.length === list.length && !playingSort
@@ -4457,6 +5072,11 @@ function followList(rows, own = false) {
       : oldRows(originalQueue.map((t) => t.id), list.map((t) => t.id)).map((i) => originalQueue[i]);
   const after = new Map();
   before.forEach((t, i) => t && after.set(t, list[i]));
+  // A selection loses songs with its list, but does not get new ones.
+  if (playingOnly) {
+    const chosen = new Set(originalQueue);
+    list = list.filter((_, i) => chosen.has(before[i]));
+  }
   const order = [...list];
   let current = after.get(now);
   if (current) guest = null;
@@ -4535,6 +5155,7 @@ function keepPlaying({ at = startAt ?? audioEl.currentTime, list, now = true } =
       orderCopies: shuffle ? copies(originalQueue) : null,
       sort: playingSort,
       from: playingFrom,
+      only: playingOnly,
       page: playingPage,
       shuffle,
       repeat: repeatMode,
@@ -4557,6 +5178,7 @@ async function restorePlaying() {
   position = i;
   originalQueue = list.order ? read(list.order, list.orderCopies).filter(Boolean) : rows.slice();
   playingSort = list.sort || null;
+  playingOnly = !!list.only;
   shuffle = !!list.shuffle;
   repeatMode = list.repeat || 0;
   playingFrom = list.from && collection(list.from) ? list.from : null;
@@ -4590,11 +5212,13 @@ function orderQueue(selected) {
   queue.unshift(selected);
   position = 0;
 }
-function playCollection(rows, index, from = page) {
+// With `only` the rows are a selection. Shuffle and repeat stay inside it.
+function playCollection(rows, index, from = page, only = false) {
   const playable = rows.filter((t) => t.url);
   if (!playable.length) return tell("There is nothing to play.");
   originalQueue = playable;
-  playingSort = rows === visible && pageSort ? { ...pageSort } : null;
+  playingOnly = only;
+  playingSort = (only || rows === visible) && pageSort ? { ...pageSort } : null;
   guest = null;
   const first = rows[index]?.url ? rows[index] : playable[0];
   orderQueue(first);
@@ -4649,6 +5273,17 @@ $("#like").onclick = () => {
 };
 // A song that ends while it fades out was paused, so the next one does not start.
 audioEl.onended = () => (loadNext ? loadNext() : pausing ? stopFade(0) : advance(true));
+// The Play button of a page. It says how many songs it plays while some are selected.
+function showHeaderPlay() {
+  const header = $("#collectionPlay");
+  if (!header) return;
+  const chosen = chosenSongs(),
+    other = chosen && !playsOnly(chosen),
+    pause = !other && !isPaused() && !audioEl.ended && visible.some((t) => t.id === queue[position]?.id);
+  setSymbol(header, pause ? "pause" : "play");
+  if (!header.querySelector("span")) header.append(document.createElement("span"));
+  header.querySelector("span").textContent = pause ? "Pause" : other ? "Play " + songCount(chosen.length) : "Play";
+}
 function syncPlayback() {
   showAlbumJob();
   if (page === "downloads") drawDownloads();
@@ -4665,14 +5300,7 @@ function syncPlayback() {
     button.classList.toggle("playing", active);
     setSymbol(button, active ? symbol : "play");
   }
-  const header = $("#collectionPlay");
-  const inView = visible.some((t) => t.id === current);
-  const label = playing && inView ? "Pause" : "Play";
-  if (header) {
-    setSymbol(header, playing && inView ? "pause" : "play");
-    if (!header.querySelector("span")) header.append(document.createElement("span"));
-    header.querySelector("span").textContent = label;
-  }
+  showHeaderPlay();
   refreshFinds();
   for (const row of document.querySelectorAll(".song[data-song]")) {
     const track = visible[row.dataset.song];
@@ -4803,8 +5431,6 @@ seek.oninput = () => {
   scrubbing = true;
   slider(seek, +seek.value);
   displayTime(elapsed, (audioEl.duration * seek.value) / seek.max);
-  if (waveShown) drawWave();
-  else if (seek.parentElement.classList.contains("held")) armWave();
 };
 seek.onchange = () => {
   if (Number.isFinite(audioEl.duration))
@@ -4824,123 +5450,14 @@ audioEl.onemptied = () => {
 };
 drawProgress();
 
-// Holding the position bar shows the song as a sound wave above the controls.
-const wave = $("#wave"),
-  waves = new Map();
-let waveTimer,
-  waveShown = false;
-const preciseTime = (s) =>
-  clockText(s) + "." + (Math.floor(s * 100) % 100).toString().padStart(2, "0");
-// Loudness of the song in 600 steps from 0 to 1. Read once per song.
-function songWave(t) {
-  if (waves.has(t.id)) return waves.get(t.id);
-  const entry = { levels: null, since: 0 };
-  waves.set(t.id, entry);
-  if (waves.size > 30) waves.delete(waves.keys().next().value);
-  // Very long recordings would need too much memory.
-  if (audioEl.duration > 2400) return entry;
-  (async () => {
-    const data = await (await fetch(t.url)).arrayBuffer();
-    // A low sample rate is enough for a picture and keeps the result small.
-    const sound = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(data);
-    const samples = sound.getChannelData(0);
-    const levels = new Float32Array(600);
-    const size = samples.length / levels.length;
-    for (let i = 0; i < levels.length; i++) {
-      const end = Math.floor((i + 1) * size);
-      let sum = 0;
-      for (let n = Math.floor(i * size); n < end; n++) sum += samples[n] * samples[n];
-      levels[i] = Math.sqrt(sum / Math.max(1, size));
-    }
-    // Most songs are loud all the time. Measuring from their own quiet parts keeps
-    // the wave from looking like one flat block.
-    const sorted = levels.slice().sort();
-    const low = sorted[60] * 0.7,
-      high = sorted[588];
-    for (let i = 0; i < levels.length; i++)
-      levels[i] = Math.max(0, Math.min(1, (levels[i] - low) / (high - low || 1)));
-    entry.levels = levels;
-    entry.since = performance.now();
-    drawWave();
-  })().catch(() => waves.delete(t.id));
-  return entry;
-}
-function drawWave() {
-  const t = queue[position];
-  if (!waveShown || !t || !audioEl.duration) return;
-  const { levels, since } = songWave(t);
-  const at = seek.valueAsNumber / seek.max;
-  $("#waveTime").textContent = preciseTime(at * audioEl.duration);
-  $("#waveTotal").textContent = " / " + preciseTime(audioEl.duration);
-  const canvas = wave.querySelector("canvas");
-  const width = canvas.clientWidth,
-    height = canvas.clientHeight;
-  const scale = devicePixelRatio;
-  if (canvas.width !== Math.round(width * scale)) canvas.width = Math.round(width * scale);
-  if (canvas.height !== Math.round(height * scale)) canvas.height = Math.round(height * scale);
-  const pen = canvas.getContext("2d");
-  pen.setTransform(scale, 0, 0, scale, 0, 0);
-  pen.clearRect(0, 0, width, height);
-  // The bars grow from a flat line when the song has been read.
-  const grown = prefs.motion === false ? 1 : Math.min(1, (performance.now() - since) / 260);
-  const rise = levels ? 1 - (1 - grown) ** 3 : 0;
-  const count = Math.floor(width / 7);
-  const bars = new Path2D();
-  for (let i = 0; i < count; i++) {
-    let level = 0;
-    if (levels) {
-      const from = Math.floor((i * levels.length) / count);
-      const end = Math.max(from + 1, Math.floor(((i + 1) * levels.length) / count));
-      for (let n = from; n < end; n++) level += levels[n] / (end - from);
-    }
-    const tall = 3 + (height - 3) * level ** 1.3 * rise;
-    bars.roundRect((i * width) / count + 2, (height - tall) / 2, 3, tall, 1.5);
-  }
-  const colors = getComputedStyle(document.documentElement);
-  pen.fillStyle = "#6b625d";
-  pen.fill(bars);
-  pen.save();
-  pen.beginPath();
-  pen.rect(0, 0, at * width, height);
-  pen.clip();
-  pen.fillStyle = colors.getPropertyValue("--accent");
-  pen.fill(bars);
-  pen.restore();
-  pen.fillStyle = colors.getPropertyValue("--yazi");
-  pen.fillRect(Math.min(width - 2, Math.max(0, at * width - 1)), 0, 2, height);
-  if (levels && rise < 1) requestAnimationFrame(drawWave);
-}
-// Appears after the bar was held still for a second. Clicks and drags only jump.
-function armWave() {
-  clearTimeout(waveTimer);
-  waveTimer = setTimeout(() => {
-    waveShown = true;
-    // Exactly over the bar, so the line in the wave stands right above the dot.
-    const bar = seek.parentElement.getBoundingClientRect();
-    // The panel is a little wider than the bar, which leaves room beside the wave.
-    wave.style.left = bar.left - 20 + "px";
-    wave.style.width = bar.width + 40 + "px";
-    wave.classList.add("show");
-    drawWave();
-  }, 1000);
-}
-function showWave(on) {
-  seek.parentElement.classList.toggle("held", on);
-  if (on) return armWave();
-  clearTimeout(waveTimer);
-  waveShown = false;
-  wave.classList.remove("show");
-}
+// The dot of the bar is a little larger while it is held.
+const holdSeek = (on) => seek.parentElement.classList.toggle("held", on);
 seek.addEventListener("pointerdown", (e) => {
-  if (!e.button && !seek.disabled) showWave(true);
-});
-// Read ahead, so the wave is usually ready before the bar is pressed.
-seek.addEventListener("pointerenter", () => {
-  if (queue[position]?.url && audioEl.duration) songWave(queue[position]);
+  if (!e.button && !seek.disabled) holdSeek(true);
 });
 for (const type of ["pointerup", "pointercancel", "blur"])
   window.addEventListener(type, () => {
-    showWave(false);
+    holdSeek(false);
     // Letting go where the bar was picked up sends no change event.
     setTimeout(() => scrubbing && seek.onchange());
   });

@@ -412,8 +412,19 @@ fn video_names(title: &str, channel: &str, asked: &str, found: &[MuzikAdayi], du
     })
 }
 
-/// Uses a certain match. Details from the link stay, the match fills in the rest.
-fn accept(song: &mut Gorev, c: &MuzikAdayi, known: Option<SongInfo>) {
+/// Where the details of a song came from.
+fn own_service(song: &Gorev) -> &str {
+    song.platform.as_deref().filter(|p| ["spotify", "deezer", "apple"].contains(p)).unwrap_or("youtube")
+}
+
+/// Uses a certain match. Details from the link stay, the match fills in the rest, unless
+/// YouTube Music comes before the service of the link in Settings.
+fn accept(settings: &Ayarlar, song: &mut Gorev, c: &MuzikAdayi, known: Option<SongInfo>) {
+    let place = |name: &str| settings.sources.iter().position(|s| s == name);
+    let own = own_service(song);
+    let youtube_first = song.album_track.is_none() && own != "youtube" && !c.album.is_empty()
+        && place("youtube").is_some_and(|at| place(own).is_none_or(|own| at < own));
+    let known = known.filter(|_| !youtube_first);
     song.video = Some(c.id.clone());
     song.unsure = false;
     song.found = None;
@@ -428,12 +439,73 @@ fn accept(song: &mut Gorev, c: &MuzikAdayi, known: Option<SongInfo>) {
     });
 }
 
-/// Chooses the recording for `song` and fills in its details. Without a result the
-/// song is left as it was, and the download falls back to searching with yt-dlp.
+/// The artists in the spelling of a catalog. Guests it does not name stay.
+fn better_artists(old: &str, new: &str) -> String {
+    let (had, has) = (people(old), people(new));
+    if had.iter().all(|name| has.contains(name)) {
+        return new.to_string();
+    }
+    let spelled: Vec<&str> = new.split(',').map(str::trim).collect();
+    old.split(',').map(str::trim)
+        .map(|name| spelled.iter().find(|s| words(s) == words(name)).copied().unwrap_or(name))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Takes the cover and details from the first service in Settings that knows the song.
+fn prefer(settings: &Ayarlar, song: &mut Gorev) {
+    // The songs of an album page already have the details of the service that found it.
+    if song.unsure || (song.album_track.is_some() && song.platform.is_none()) {
+        return;
+    }
+    let own = own_service(song).to_string();
+    for service in &settings.sources {
+        if *service == own || service == "youtube" {
+            return;
+        }
+        // Spotify has no open search.
+        if service == "spotify" {
+            continue;
+        }
+        let Some(info) = song.info.clone().filter(|i| !i.title.is_empty() && !i.artist.is_empty()) else { return };
+        let first = info.artist.split(',').next().unwrap_or("").trim();
+        let query = format!("{first} {}", downloader::baslik_sadele(&split_guests(&info.title).0));
+        let found = crate::catalog::songs(service, &query);
+        let wanted = Wanted { info: Some(&info), text: &query, duration: info.duration };
+        let Some((c, true)) = wanted.best(&found, true) else { continue };
+        if let Some(track) = &mut song.album_track {
+            // Another edition has another cover, and an album keeps one name.
+            if core_title(&track.album) != core_title(&c.album) {
+                continue;
+            }
+            track.title = c.baslik.clone();
+            track.artist = better_artists(&track.artist, &c.sanatci);
+            track.album_artist = better_artists(&track.album_artist, c.sanatci.split(',').next().unwrap_or(""));
+            track.cover = c.kapak.clone().or(track.cover.take());
+        }
+        song.info = Some(SongInfo {
+            title: c.baslik.clone(),
+            artist: better_artists(&info.artist, &c.sanatci),
+            album: if song.album_track.is_some() || c.album.is_empty() { info.album } else { c.album.clone() },
+            cover: c.kapak.clone().or(info.cover),
+            duration: info.duration,
+        });
+        return;
+    }
+}
+
+/// Finds the recording of a song and its details, in the order of services from Settings.
 pub fn match_song(settings: &Ayarlar, song: &mut Gorev) {
     if song.playlist || (song.matched && song.video.is_some()) {
         return;
     }
+    find_recording(settings, song);
+    prefer(settings, song);
+}
+
+/// Chooses the recording for `song` and fills in its details. Without a result the
+/// song is left as it was, and the download falls back to searching with yt-dlp.
+fn find_recording(settings: &Ayarlar, song: &mut Gorev) {
     song.matched = true;
     // A chosen version or a direct link is never replaced, only described.
     if song.video.is_none() && song.kaynak.is_none() {
@@ -523,7 +595,7 @@ pub fn match_song(settings: &Ayarlar, song: &mut Gorev) {
     }
 
     if let Some((c, true)) = wanted.best(&found, settings.sansursuz) {
-        return accept(song, c, known.clone());
+        return accept(settings, song, c, known.clone());
     }
 
     // Not found yet: search in other words, and look at ordinary videos too, because
@@ -540,12 +612,12 @@ pub fn match_song(settings: &Ayarlar, song: &mut Gorev) {
     });
     let best = wanted.best(&found, settings.sansursuz);
     if let Some((c, true)) = best {
-        return accept(song, c, known.clone());
+        return accept(settings, song, c, known.clone());
     }
     // Official recordings that YouTube Music's search left out.
     let official: Vec<MuzikAdayi> = videos.iter().filter_map(downloader::topic_song).collect();
     if let Some((c, true)) = wanted.best(&official, false) {
-        return accept(song, c, known.clone());
+        return accept(settings, song, c, known.clone());
     }
     let field = |v: &serde_json::Value, name: &str| v[name].as_str().unwrap_or("").to_string();
     let fitting: Vec<(String, String)> = videos.iter().take(10)
@@ -671,6 +743,13 @@ mod tests {
         assert_eq!(names(video, "someone", "", &song), None);
         assert_eq!(names("Tarkan - Yolla (Official Video)", "Netd", "tarkan yolla", &[]), None);
         assert_eq!(names("Yolla - Tarkan", "Tarkan", "", &[]), pair("Tarkan", "Yolla"));
+    }
+
+    #[test]
+    fn a_catalog_only_changes_the_spelling_of_its_artists() {
+        assert_eq!(better_artists("tomppabeats", "Tomppabeats"), "Tomppabeats");
+        assert_eq!(better_artists("mf doom, Madlib", "MF DOOM"), "MF DOOM, Madlib");
+        assert_eq!(better_artists("Z4", "Z4, Milsky"), "Z4, Milsky");
     }
 
     #[test]

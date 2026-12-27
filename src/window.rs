@@ -6,6 +6,9 @@ mod sistem {
     extern "system" {
         pub fn AttachConsole(process_id: u32) -> i32;
         pub fn GetStdHandle(std_handle: u32) -> isize;
+        pub fn OpenProcess(access: u32, inherit: i32, process_id: u32) -> isize;
+        pub fn WaitForSingleObject(handle: isize, milliseconds: u32) -> u32;
+        pub fn CloseHandle(handle: isize) -> i32;
     }
     #[link(name = "user32")]
     extern "system" {
@@ -28,6 +31,22 @@ pub fn konsola_baglan() -> bool {
         sistem::AttachConsole(ATTACH_PARENT_PROCESS) != 0
     }
 }
+
+/// Waits until a program has closed, but not longer than 20 seconds.
+#[cfg(windows)]
+pub fn wait_for(process_id: u32) {
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    unsafe {
+        let handle = sistem::OpenProcess(SYNCHRONIZE, 0, process_id);
+        if handle != 0 {
+            sistem::WaitForSingleObject(handle, 20_000);
+            sistem::CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn wait_for(_process_id: u32) {}
 
 #[cfg(not(windows))]
 pub fn konsola_baglan() -> bool {

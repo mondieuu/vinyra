@@ -9,6 +9,14 @@ use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::{Icon, ResizeDirection, Theme, WindowBuilder};
 use wry::{WebContext, WebViewBuilder};
+#[cfg(windows)]
+use wry::{MemoryUsageLevel, WebViewBuilderExtWindows, WebViewExtWindows};
+
+/// wry's own arguments, which are replaced when others are given, and a limit for the files
+/// the page keeps on the disk, such as covers from the internet.
+#[cfg(windows)]
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
+    --autoplay-policy=no-user-gesture-required --disk-cache-size=67108864";
 
 /// 64x64 RGBA uygulama simgesi (pencere ve gorev cubugu icin)
 const SIMGE: &[u8] = include_bytes!("../assets/icon-64.rgba");
@@ -81,45 +89,70 @@ pub fn calistir(yt_dlp: Option<&str>, port: u16) -> Result<()> {
     let mut baglam = WebContext::new(Some(veri_klasoru()));
     let kontroller = olay_dongusu.create_proxy();
     let adres = sunucu.url.clone();
-    let gorunum = WebViewBuilder::with_web_context(&mut baglam)
-        .with_background_color(BACKGROUND)
-        .with_url(&sunucu.url)
-        .with_navigation_handler(move |url| url == adres)
-        .with_ipc_handler(move |istek| {
-            use ResizeDirection::*;
-            let olay = match istek.body().as_str() {
-                "ready" => Olay::Hazir,
-                #[cfg(windows)]
-                "folder" => Olay::Folder,
-                "playing" => Olay::Playing(true),
-                "liked" => Olay::Liked(true),
-                "unliked" => Olay::Liked(false),
-                "paused" => Olay::Playing(false),
-                "drag" => Olay::Tasi,
-                "min" => Olay::Kucult,
-                "max" => Olay::Buyut,
-                "close" => Olay::Kapat,
-                "n" => Olay::Boyut(North),
-                "s" => Olay::Boyut(South),
-                "e" => Olay::Boyut(East),
-                "w" => Olay::Boyut(West),
-                "ne" => Olay::Boyut(NorthEast),
-                "nw" => Olay::Boyut(NorthWest),
-                "se" => Olay::Boyut(SouthEast),
-                "sw" => Olay::Boyut(SouthWest),
-                _ => return,
-            };
-            let _ = kontroller.send_event(olay);
-        })
-        .with_devtools(false)
-        .build(&pencere)
-        .map_err(|e| {
-            anyhow!(
-                "Could not open the app window ({e}).\n\nVinyra needs the \"Microsoft Edge WebView2 Runtime\". \
+    let mut tries = 0;
+    let gorunum = loop {
+        let (address, controls) = (adres.clone(), kontroller.clone());
+        let builder = WebViewBuilder::with_web_context(&mut baglam);
+        #[cfg(windows)]
+        let builder = builder.with_additional_browser_args(BROWSER_ARGS);
+        let result = builder
+            .with_background_color(BACKGROUND)
+            .with_url(&sunucu.url)
+            .with_navigation_handler(move |url| url == address)
+            .with_ipc_handler(move |istek| {
+                use ResizeDirection::*;
+                let olay = match istek.body().as_str() {
+                    "ready" => Olay::Hazir,
+                    #[cfg(windows)]
+                    "folder" => Olay::Folder,
+                    "playing" => Olay::Playing(true),
+                    "liked" => Olay::Liked(true),
+                    "unliked" => Olay::Liked(false),
+                    "paused" => Olay::Playing(false),
+                    "drag" => Olay::Tasi,
+                    "min" => Olay::Kucult,
+                    "max" => Olay::Buyut,
+                    "close" => Olay::Kapat,
+                    "n" => Olay::Boyut(North),
+                    "s" => Olay::Boyut(South),
+                    "e" => Olay::Boyut(East),
+                    "w" => Olay::Boyut(West),
+                    "ne" => Olay::Boyut(NorthEast),
+                    "nw" => Olay::Boyut(NorthWest),
+                    "se" => Olay::Boyut(SouthEast),
+                    "sw" => Olay::Boyut(SouthWest),
+                    _ => return,
+                };
+                let _ = controls.send_event(olay);
+            })
+            .with_devtools(false)
+            .build(&pencere);
+        let error = match result {
+            Ok(view) => break view,
+            Err(error) => error,
+        };
+        if wry::webview_version().is_err() {
+            return Err(anyhow!(
+                "Could not open the app window ({error}).\n\nVinyra needs the \"Microsoft Edge WebView2 Runtime\". \
                  Install it from Microsoft's website and try again."
-            )
-        })?;
+            ));
+        }
+        // It is installed, so this can pass, for example while the browser part of a Vinyra
+        // that was just closed is still ending.
+        tries += 1;
+        if tries == 10 {
+            return Err(anyhow!(
+                "Could not open the app window ({error}).\n\nWait a few seconds and open Vinyra again. \
+                 If this stays, restart the computer."
+            ));
+        }
+        #[cfg(windows)]
+        remove_failed_view(pencere.hwnd());
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
 
+    #[cfg(windows)]
+    let mut small = false;
     olay_dongusu.run(move |olay, _, akis| {
         *akis = ControlFlow::Wait;
 
@@ -170,6 +203,12 @@ pub fn calistir(yt_dlp: Option<&str>, port: u16) -> Result<()> {
             Event::UserEvent(Olay::Kucult) => pencere.set_minimized(true),
             Event::UserEvent(Olay::Buyut) => pencere.set_maximized(!pencere.is_maximized()),
             Event::WindowEvent { event: WindowEvent::Resized(_), .. } => {
+                // A minimized window gives back memory it does not need. Music plays on.
+                #[cfg(windows)]
+                if pencere.is_minimized() != small {
+                    small = !small;
+                    let _ = gorunum.set_memory_usage_level(if small { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
+                }
                 let _ = gorunum.evaluate_script(&format!(
                     "document.documentElement.classList.toggle('maximized', {})",
                     pencere.is_maximized()
@@ -195,6 +234,21 @@ pub fn calistir(yt_dlp: Option<&str>, port: u16) -> Result<()> {
             _ => {}
         }
     })
+}
+
+/// A view that could not be opened leaves its empty window behind, which would cover the
+/// next one.
+#[cfg(windows)]
+fn remove_failed_view(hwnd: isize) {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{DestroyWindow, FindWindowExW}};
+    unsafe {
+        while let Ok(view) = FindWindowExW(HWND(hwnd as _), HWND::default(), w!("WRY_WEBVIEW"), PCWSTR::null()) {
+            if view.is_invalid() || DestroyWindow(view).is_err() {
+                break;
+            }
+        }
+    }
 }
 
 #[cfg(windows)]
