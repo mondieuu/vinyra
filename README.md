@@ -39,7 +39,7 @@ Changing the music folder in Settings does not move your songs. Vinyra asks what
 
 ## Download songs
 
-1. Open **Downloads** with the button beside the search bar. Paste the link of a playlist or album, then press Enter. Songs selected in the Spotify desktop app with Ctrl+A and copied with Ctrl+C can be pasted too. For any other single song, type its name in the **search bar** and download it from there.
+1. Open **Downloads** with the button beside the search bar. Paste the link of a playlist, an album or a YouTube video, then press Enter. Songs selected in the Spotify desktop app with Ctrl+A and copied with Ctrl+C can be pasted too. For any other single song, type its name in the **search bar** and download it from there.
 2. Check the list. **Ready** means title, artist and duration fit. **Check** means the closest match may be another song. The buttons beside the status choose another version or remove the song. Before the download, a window shows all songs to check once more.
 3. Click **Download**. Up to 25 songs download at a time, and each can be played as soon as it is done.
 
@@ -52,7 +52,7 @@ Changing the music folder in Settings does not move your songs. Vinyra asks what
 
 | Link | Works |
 | --- | --- |
-| YouTube and YouTube Music | Playlists and albums. Automatic mixes do not work. |
+| YouTube and YouTube Music | Playlists, albums and single videos. The picture of a video becomes its cover. An automatic mix only gives the video in its link. |
 | Spotify | Albums, public playlists and copied songs. Only names, covers and order come from Spotify; the sound comes from YouTube. |
 | Apple Music, Deezer | Albums and public playlists. The sound comes from YouTube. |
 

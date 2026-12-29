@@ -857,6 +857,18 @@ fn baslat(app: &Uygulama, istek: BaslatIstek) -> Result<Baslayan> {
         }
     }
     let ayarlar = Arc::new(ayarlar);
+    let items: Vec<Oge> = gorevler.iter().map(|song| {
+        let item = oge_yap(song, &ayarlar);
+        match song.own.as_ref().and_then(|id| own_file(&app.medya, id)) {
+            // It only takes its place in the playlist. Its file is not checked again, because
+            // a file that fails the check is deleted.
+            Some((path, tags)) => Oge {
+                durum: "atlandi", yuzde: 100.0, mesaj: "Already downloaded".into(),
+                medya: song.own.clone(), yol: Some(path), dogrulama: Some(tags), ..item
+            },
+            None => item,
+        }
+    }).collect();
     println!("Downloading {} songs -> {}", gorevler.len(), klasor.display());
 
     let mut d = app.durum.lock().unwrap();
@@ -882,18 +894,18 @@ fn baslat(app: &Uygulama, istek: BaslatIstek) -> Result<Baslayan> {
     d.asama = "indirme";
     let known = d.ogeler.len();
     let mut places = vec![];
-    for song in &gorevler {
-        let place = d.ogeler[..known].iter().position(|o| same_song(o, song, &ayarlar));
+    for item in items {
+        let place = d.ogeler[..known].iter().position(|o| same_song(o, &item.gorev, &ayarlar));
         match place {
             Some(i) => {
                 if matches!(d.ogeler[i].durum, "hata" | "iptal") {
-                    d.ogeler[i] = oge_yap(song, &ayarlar);
+                    d.ogeler[i] = item;
                 }
                 places.push(i);
             }
             None => {
                 places.push(d.ogeler.len());
-                d.ogeler.push(oge_yap(song, &ayarlar));
+                d.ogeler.push(item);
             }
         }
     }
@@ -912,6 +924,13 @@ fn baslat(app: &Uygulama, istek: BaslatIstek) -> Result<Baslayan> {
         thread::spawn(move || calistir_is(durum, medya, paralel, otomatik_tekrar));
     }
     Ok(started)
+}
+
+/// The file of a song in the library, when it is still there.
+fn own_file(medya: &library::Medya, id: &str) -> Option<(PathBuf, downloader::Dogrulama)> {
+    let index = medya.lock().unwrap();
+    let song = index.get(id).filter(|song| song.path.is_file())?;
+    Some((song.path.clone(), song.tags.clone()))
 }
 
 /// The page may edit songs, so names and ids are checked like any other input.

@@ -139,7 +139,7 @@
   </section>
   <form id="addBox">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3A4.5 4.5 0 0 0 13 4.6l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1.2-1.2"/></svg>
-    <input type="text" id="addText" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Link to download" placeholder="Paste a playlist or album link, or songs copied in Spotify">
+    <input type="text" id="addText" maxlength="500" spellcheck="false" autocomplete="off" aria-label="Link to download" placeholder="Paste a playlist, album or YouTube link, or songs copied in Spotify">
     <button>Add</button>
   </form>
   <input type="hidden" id="format" value="opus">
@@ -186,7 +186,7 @@ const AYAR_ANAHTARI = "vinyra.v2";
 const DURUM_ADI = {
   kontrol: "Check",
   hazir: "Ready", bekliyor: "Waiting", araniyor: "Searching", indiriliyor: "Downloading",
-  isleniyor: "Converting", dogrulaniyor: "Checking", tamam: "Done", atlandi: "Already there",
+  isleniyor: "Converting", dogrulaniyor: "Checking", tamam: "Done", have: "✓ Downloaded", atlandi: "Already there",
   hata: "Failed", iptal: "Stopped", aciliyor: "Opening playlist",
 };
 const CALISAN = new Set(["araniyor", "indiriliyor", "isleniyor", "dogrulaniyor", "aciliyor"]);
@@ -207,6 +207,29 @@ const jobItems = () => (mod === "is" && sonDurum?.ogeler) || [];
 const drawRows = () => tabloyuCiz([...rows, ...jobItems()]);
 const allThere = (items) => items.every((o) => ["tamam", "atlandi"].includes(o.durum));
 const readySongs = () => rows.filter((o) => !o.playlist);
+// Your own file of a song under review, in the chosen format. For an album link it has to be
+// of that album, because every album has its own files. Another recording with the same name
+// has another length. A version that was chosen by hand is always downloaded.
+let ownFiles = { of: null, count: 0, byName: new Map() };
+function ownFile(o) {
+  if (o.durum || o.playlist || o.chosen || !o.info?.title || !o.info.artist) return;
+  if (ownFiles.of !== songs || ownFiles.count !== songs.size) {
+    ownFiles = { of: songs, count: songs.size, byName: new Map() };
+    for (const t of songs.values()) {
+      const key = songKeyOf(t);
+      ownFiles.byName.set(key, [...(ownFiles.byName.get(key) || []), t]);
+    }
+  }
+  const { album, duration } = o.info;
+  const sameAlbum = (t) => looseKey(t.d.album || "") === looseKey(album || "");
+  const fits = (ownFiles.byName.get(songKeyOf(o.info)) || []).filter((t) =>
+    (!t.format || t.format === o.format) && (!duration || !t.d.sure || Math.abs(t.d.sure - duration) <= 10)
+      && (!o.album_track || sameAlbum(t)));
+  return fits.find(sameAlbum) || fits[0];
+}
+const newSongs = () => readySongs().filter((o) => !ownFile(o));
+// The file a row plays
+const fileOf = (o) => o.medya || ownFile(o)?.id;
 // Two Spotify songs can have the same name and still be different recordings.
 const songKey = (o) => o.format + (o.kaynak || o.arama) + (o.spotify ? " " + o.spotify : "");
 let anketZamanlayici = null;
@@ -325,8 +348,8 @@ function pickedLine(row, format) {
   pickedVersions.set(link, row);
   return [link, format].filter(Boolean).join(" ");
 }
-// What the box takes: songs copied in Spotify, and playlists and albums of every platform.
-// Any other single song is found in the search bar.
+// What the box takes: songs copied in Spotify, YouTube videos, and playlists and albums of every
+// platform. Any other single song is found in the search bar.
 const SHORT_LINK = /^https?:\/\/(?:link\.deezer\.com|(?:deezer|dzr)\.page\.link)\//i;
 // Spotify copies songs from the computer as a link that only holds their name.
 function localSong(line) {
@@ -338,6 +361,20 @@ function localSong(line) {
   });
   return [artist, title.replace(/\.\w{2,4}$/, "")].filter(Boolean).join(" - ");
 }
+// Some music is only an ordinary YouTube video, which the search bar does not find. Every form
+// of its link becomes the same one, so a video is listed once. Playlists answer "".
+function videoLink(line) {
+  let url;
+  try { url = new URL(line); } catch { return ""; }
+  const host = url.hostname.toLowerCase().replace(/^(?:www|m)\./, "");
+  if (!/^https?:$/.test(url.protocol) || !["youtube.com", "music.youtube.com", "youtu.be"].includes(host)) return "";
+  // "RD" is an endless mix that starts with one song.
+  const list = url.searchParams.get("list");
+  if (list && !list.startsWith("RD")) return "";
+  const id = host === "youtu.be" ? url.pathname.slice(1)
+    : url.pathname === "/watch" ? url.searchParams.get("v") : url.pathname.match(/^\/(?:shorts|live|embed)\/([^/]+)/)?.[1];
+  return /^[\w-]{11}$/.test(id || "") ? "https://www.youtube.com/watch?v=" + id : "";
+}
 function takesLink(line) {
   if (TRACK_LINK.test(line) || localSong(line)) return true;
   if (/^spotify:(?:album|playlist):\w+$/.test(line)) return true;
@@ -348,9 +385,8 @@ function takesLink(line) {
     path = url.pathname;
   if (host === "open.spotify.com") return /^\/(?:intl-[\w-]+\/)?(?:album|playlist)\/\w+/.test(path);
   if (["youtube.com", "music.youtube.com", "youtu.be"].includes(host)) {
-    // "RD" is an endless mix that starts with one song.
     const list = url.searchParams.get("list");
-    return !!list && (path === "/playlist" || !list.startsWith("RD"));
+    return !!videoLink(line) || (!!list && (path === "/playlist" || !list.startsWith("RD")));
   }
   // The link of an Apple Music song is the link of its album with the song at the end.
   if (["music.apple.com", "itunes.apple.com"].includes(host)) return /\/(?:album|playlist)\//.test(path) && !url.searchParams.has("i");
@@ -358,7 +394,7 @@ function takesLink(line) {
   // Where a short link leads is only known once it is open.
   return SHORT_LINK.test(line);
 }
-const ONLY_LINKS = "Only playlist and album links, or songs copied in Spotify. Find other songs in the search bar at the top.";
+const ONLY_LINKS = "Only playlist, album and YouTube links, or songs copied in Spotify. Find other songs in the search bar at the top.";
 async function addDownload(text) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (!lines.length) return $("#addText").focus();
@@ -370,7 +406,7 @@ async function addDownload(text) {
   const pasted = new Set();
   const songLines = links.map((line) => {
     const id = line.match(TRACK_LINK)?.[1];
-    if (!id) return localSong(line) || line;
+    if (!id) return localSong(line) || videoLink(line) || line;
     if (pasted.has(id)) repeats.set(id, (repeats.get(id) || 1) + 1);
     pasted.add(id);
     return "https://open.spotify.com/track/" + id;
@@ -392,10 +428,11 @@ $("#addText").addEventListener("paste", (e) => {
 // ---------- Playing finished songs ----------
 function downloadedTracks() {
   const found = new Map();
-  for (const o of jobItems()) {
-    if (!o.medya || found.has(o.medya)) continue;
+  for (const o of [...rows, ...jobItems()]) {
+    const file = fileOf(o);
+    if (!file || found.has(file)) continue;
     const d = o.dogrulama || {};
-    found.set(o.medya, songs.get(o.medya) || {
+    found.set(file, songs.get(file) || {
       id: o.medya,
       title: o.info?.title || d.baslik || songName(o),
       artist: o.info?.artist || d.sanatci || "",
@@ -422,11 +459,15 @@ function queueNewDownloads() {
   if (fresh.length) keepPlaying({ list: true });
 }
 function drawDownloads() {
-  if (jobItems().length) drawRows();
+  if (!rows.length && !jobItems().length) return;
+  drawRows();
+  if (!rows.length) return;
+  // The library may have changed, and with it which songs are still to be downloaded.
+  showSummary();
+  matchSongs();
 }
 function showPlayingDownload(id, slide) {
-  const at = jobItems().findIndex((o) => o.medya === id);
-  const i = at < 0 ? -1 : rows.length + at;
+  const i = [...rows, ...jobItems()].findIndex((o) => fileOf(o) === id);
   const row = $("#tablo").children[i];
   if (!row) return;
   const page = document.body, box = row.getBoundingClientRect();
@@ -587,8 +628,8 @@ function drawReview() {
   drawRows();
   $("#uyarilar").hidden = !notes.length;
   $("#uyarilar").textContent = notes.join(" ");
-  showSummary();
   showSaving();
+  showSummary();
 }
 // The switch says what it does with the links in the list: albums are pinned.
 function showSaving() {
@@ -603,7 +644,7 @@ function showSaving() {
 // Finds the recordings while the list is being read, several at a time.
 function matchSongs() {
   while (matching < 10) {
-    const song = rows.find((o) => !o.playlist && !o.state);
+    const song = rows.find((o) => !o.playlist && !o.state && !ownFile(o));
     if (!song) return;
     song.state = "araniyor";
     drawSong(song);
@@ -633,6 +674,10 @@ function songName(o) { return o.info?.title || o.baslik || o.arama; }
 function smallCover(o) {
   const url = o.info?.cover;
   if (url) return url.replace(/=w\d+-h\d+/, "=w120-h120");
+  // A song you have is not looked up, so its cover comes from your file.
+  const mine = songs.get(fileOf(o));
+  const art = mine && (coverUrl(prefs.covers?.[mine.id]) || mine.art);
+  if (art) return sized(art, 192);
   return o.video ? "https://i.ytimg.com/vi/" + o.video + "/mqdefault.jpg" : "";
 }
 
@@ -652,14 +697,23 @@ function runningPlace(el) {
 }
 const closestMatch = (o) =>
   `<small class="check">${o.found ? `Closest match: ${esc(o.found)}` : "No match found. Choose a version."}</small>`;
-const rowStatus = (o) => o.durum || o.state || "bekliyor";
+const rowStatus = (o) => o.durum || (ownFile(o) ? "have" : o.state || "bekliyor");
+// Names in this list open their page of the live search, also for songs that are not downloaded.
+// An album you have opens from the library, which shows its missing songs too.
+const liveArtists = (text) =>
+  credits(text).map((n) => `<a class="artistLink" role="link" tabindex="0" data-live-artist="${esc(n)}">${esc(spellName(n))}</a>`).join(", ");
+function liveAlbum(tags) {
+  if (albums.has(albumKey(tags))) return albumLink(tags);
+  return `<button type="button" class="albumLink" data-live-album="${esc(tags.album)}" data-artist="${esc(primary(tags.album_artist || tags.sanatci))}">${esc(tags.album)}</button>`;
+}
 function songRow(o, i) {
   const review = !o.durum;
   const status = rowStatus(o);
   const d = o.dogrulama || {};
-  const artist = o.info?.artist || d.sanatci, album = o.info?.album || d.album;
-  const time = d.sure || o.info?.duration || o.duration;
-  const tags = { album, album_artist: d.album_artist, sanatci: artist };
+  const mine = songs.get(fileOf(o))?.d;
+  const artist = o.info?.artist || d.sanatci, album = o.info?.album || d.album || mine?.album;
+  const time = d.sure || o.info?.duration || o.duration || mine?.sure;
+  const tags = mine?.album === album ? mine : { album, album_artist: d.album_artist, sanatci: artist };
   const notes = [];
   if (status === "hata") notes.push(`<small class="hata">${esc(o.mesaj)}</small>`);
   if (d.sorunlar?.length) notes.push(`<small>${d.sorunlar.map(esc).join(" · ")}</small>`);
@@ -671,12 +725,13 @@ function songRow(o, i) {
     : sonDurum?.calisiyor && CANCELLABLE.includes(status) ? [["cancel", CANCEL_ICON]]
     : status === "hata" && o.unsure ? [["version", ROW_ICONS.version]] : [];
   const buttons = actions.map(([act, icon]) => rowButton(o, act, icon)).join("");
-  const playing = o.medya === queue[position]?.id && !isPaused() && !audioEl.ended;
-  const play = !review && o.medya
-    ? `<button data-done="${esc(o.medya)}" aria-label="${playing ? "Pause" : "Play"} ${esc(songName(o))}">${symbolSvg(playing ? "pause" : "play")}</button>` : "";
+  const file = fileOf(o);
+  const playing = file === queue[position]?.id && !isPaused() && !audioEl.ended;
+  const play = file
+    ? `<button data-done="${esc(file)}" aria-label="${playing ? "Pause" : "Play"} ${esc(songName(o))}">${symbolSvg(playing ? "pause" : "play")}</button>` : "";
   return `<span class="trackNumber">${i + 1}${play}</span><span class="art">${image ? `<img src="${esc(image)}" alt="" draggable="false" loading="lazy" onerror="this.remove()">` : ""}</span>
-    <div class="trackText"><span class="title" title="${esc(songName(o))}">${esc(songName(o))}</span><small>${o.playlist ? (status === "aciliyor" ? "Reading the songs" : "") : artistLinks(artist) || "&nbsp;"}</small>${notes.join("")}</div>
-    <span class="albumCell">${album ? (albums.has(albumKey(tags)) ? albumLink(tags) : `<span class="albumLink">${esc(album)}</span>`) : ""}</span>
+    <div class="trackText"><span class="title" title="${esc(songName(o))}">${esc(songName(o))}</span><small>${o.playlist ? (status === "aciliyor" ? "Reading the songs" : "") : liveArtists(artist) || "&nbsp;"}</small>${notes.join("")}</div>
+    <span class="albumCell">${album ? liveAlbum(tags) : ""}</span>
     <small class="length">${time ? clockText(time) : ""}</small>
     <span class="statusCell"><span class="act">${buttons}</span><span class="rozet ${CALISAN.has(status) ? "calisiyor" : status}">${esc(DURUM_ADI[status] || status)}<b class="percent"></b>${tries}</span></span>`;
 }
@@ -687,7 +742,8 @@ function paintRow(row, o, i) {
   const status = rowStatus(o);
   const html = songRow(o, i);
   if (row.html !== html) row.el.innerHTML = row.html = html;
-  const current = o.medya && o.medya === queue[position]?.id;
+  const file = fileOf(o);
+  const current = file && file === queue[position]?.id;
   row.el.className = "song line download " + status + (current ? " current" : "");
   const color = songPlatform(o)?.color;
   if (color) row.el.style.setProperty("--tint", color);
@@ -735,6 +791,8 @@ $("#tablo").addEventListener("dblclick", (e) => {
 $("#tablo").addEventListener("click", async (e) => {
   const done = e.target.closest("[data-done]");
   if (done) return playDownload(done.dataset.done);
+  const link = e.target.closest("[data-live-artist], [data-live-album]");
+  if (link) return openByName(link);
   const button = e.target.closest("[data-act]");
   if (button?.dataset.act === "cancel") {
     const place = runningPlace(button), song = jobItems()[place];
@@ -828,13 +886,13 @@ function showSummary() {
     $("#uyarilar").textContent = (job.uyarilar || []).join(" ");
   }
   if (rows.length) {
-    const songs = readySongs();
+    const all = readySongs(), songs = newSongs(), have = all.length - songs.length;
     const finding = songs.filter((o) => !o.state || o.state === "araniyor").length;
     const check = count(songs, "kontrol");
     const links = rows.filter((o) => o.state === "aciliyor").length;
     const closed = count(rows.filter((o) => o.playlist), "hata");
     const list = links ? (links > 1 ? `Opening ${links} links…` : "Opening the link…")
-      : [(job ? songs.length + " more" : songCount(songs.length)), finding ? `finding ${finding}` : check ? `${check} to check` : songs.length && "ready",
+      : [(job ? all.length + " more" : songCount(all.length)), have && `${have} already downloaded`, finding ? `finding ${finding}` : check ? `${check} to check` : songs.length && "ready",
         closed && `${closed} could not be opened`].filter(Boolean).join(" · ");
     text = [text, list].filter(Boolean).join(" · ");
   }
@@ -853,14 +911,18 @@ function showSummary() {
   $("#downloadCount").classList.toggle("show", left > 0);
   if (left) $("#downloadCount").textContent = left > 99 ? "99+" : left;
   $("#downloadsBtn").title = left ? `Downloads · ${songCount(left)} left` : "Downloads";
-  const b = $("#baslat"), ready = readySongs().length;
+  const b = $("#baslat"), ready = newSongs().length;
+  // Songs you have can still become the playlist of their link.
+  const onlyList = !ready && readySongs().length > 0 && $("#savePlaylist").checked
+    && tasks.some((t) => t.playlist && playlists.get(t.arama)?.list);
   b.hidden = !rows.length;
   // Yellow like the Check label: a click first shows the songs that need a look.
   const checks = !toolWaiters.length && ready ? toCheck().length : 0;
   b.classList.toggle("warn", checks > 0);
   b.title = checks ? songCount(checks) + " to check first" : "";
-  b.disabled = !!toolWaiters.length || starting || !ready || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
-  b.textContent = toolWaiters.length ? "Waiting for the tools…" : ready ? "Download " + songCount(ready) : "Download";
+  b.disabled = !!toolWaiters.length || starting || !(ready || onlyList) || !!(running && sonDurum.durdur_istendi) || rows.some((o) => o.state === "aciliyor");
+  b.textContent = toolWaiters.length ? "Waiting for the tools…" : ready ? "Download " + songCount(ready)
+    : onlyList ? $("#savePlaylist").getAttribute("aria-label") : readySongs().length ? "All downloaded" : "Download";
   $("#clearList").hidden = !rows.length && (running || !job);
   $("#tekrar").hidden = running || !(failed + stopped);
   $("#tekrar").textContent = stopped ? "Download the rest" : "Retry failed songs";
@@ -876,8 +938,8 @@ function showSummary() {
 // A match that is not certain may be another song, which would then be saved under the wrong
 // name. So these songs are shown first. The window only settles them: it closes after the last
 // one, and the download starts with the Download button of the page.
-const toCheck = () => rows.filter((o) => !o.playlist && o.state === "kontrol");
-const stillFinding = () => rows.filter((o) => (!o.playlist && !o.state) || ["araniyor", "aciliyor"].includes(o.state)).length;
+const toCheck = () => newSongs().filter((o) => o.state === "kontrol");
+const stillFinding = () => newSongs().filter((o) => !o.state || o.state === "araniyor").length + rows.filter((o) => o.state === "aciliyor").length;
 let checkHadSongs = false;
 // Answers true when the download can start, which is when there was nothing to settle.
 function checkSongs() {
@@ -1007,7 +1069,10 @@ async function startReviewed() {
   if (toolWaiters.length || !(await toolsReady())) return;
   if (rows.some((o) => o.state === "aciliyor") || !(await checkSongs())) return;
   const text = listText;
-  const songs = readySongs();
+  // Songs you have only come along for the playlist, and are not downloaded again.
+  const withLists = $("#savePlaylist").checked && tasks.some((t) => t.playlist && playlists.get(t.arama)?.list);
+  const songs = withLists ? readySongs() : newSongs();
+  const own = new Map(songs.map((o) => [o, ownFile(o)?.id]));
   const place = new Map(songs.map((song, i) => [songKey(song), i]));
   const byId = new Map(songs.filter((o) => o.spotify).map((o) => [o.format + " " + o.spotify, songs.indexOf(o)]));
   const placeOf = (o) => place.get(songKey(o)) ?? byId.get(o.format + " " + o.spotify);
@@ -1022,7 +1087,7 @@ async function startReviewed() {
       const uyeler = [...new Set(members.filter((o) => !o.removed).map(placeOf).filter((i) => i != null))];
       lists.push({ ...entry.list, uyeler });
     }
-  if (!(await startSongs(songs, lists))) return;
+  if (!(await startSongs(songs.map((o) => ({ ...o, own: own.get(o) })), lists))) return;
   await anketle();
   const closed = tasks.filter((t) => playlists.get(t.arama)?.error).map((t) => t.satir);
   clearReview(text);
@@ -1118,6 +1183,7 @@ $("#qualityBtn").addEventListener("click", () => {
   button.setAttribute("aria-expanded", "true");
 });
 for (const id of ["klasor", "savePlaylist"]) $("#" + id).addEventListener("change", ayarlariKaydet);
+$("#savePlaylist").addEventListener("change", showSummary);
 $("#baslat").addEventListener("click", startReviewed);
 $("#durdur").addEventListener("click", async () => {
   $("#durdur").disabled = true;

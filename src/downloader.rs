@@ -215,6 +215,9 @@ pub struct Gorev {
     /// Name of an uncertain match
     #[serde(default)]
     pub found: Option<String>,
+    /// Library id of the file, for a song the page already has. It is not downloaded.
+    #[serde(default)]
+    pub own: Option<String>,
 }
 
 impl Gorev {
@@ -222,7 +225,7 @@ impl Gorev {
         Gorev {
             album_track: None, satir: String::new(), arama: String::new(), format, dosya_adi: None,
             playlist: false, baslik: None, kaynak: None, duration: 0, spotify: None, platform: None, info: None,
-            video: None, matched: false, unsure: false, found: None,
+            video: None, matched: false, unsure: false, found: None, own: None,
         }
     }
 

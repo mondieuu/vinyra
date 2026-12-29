@@ -9,6 +9,8 @@ let online = { text: "", answers: new Map() };
 let showAllLocal = false;
 // What the cards on the page stand for.
 let foundCards = [];
+// The row on the search page with which the live search begins.
+let liveFrom = 0;
 let onlineTimer;
 
 const andList = (names) => (names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0] || "");
@@ -19,7 +21,8 @@ function searchOnline() {
   clearTimeout(onlineTimer);
   const text = $("#search").value.trim();
   if (text === online.text) return;
-  online = { text, answers: new Map() };
+  // `had` are the songs you had when the search began.
+  online = { text, answers: new Map(), had: new Set(songs.keys()) };
   showAllLocal = false;
   const mine = online;
   if (text.length > 1 && !isLink(text)) for (const source of searchable()) mine.answers.set(source, null);
@@ -105,6 +108,13 @@ function ownSong(t, known) {
   const arrivedAs = songs.get(arrived.get(t.id));
   return arrivedAs || known.get(songKeyOf(t));
 }
+// Your own song as a row of the live search: it plays there and has a tick. When the page
+// shows the song already, the row is a further copy of it.
+function ownRow(song, shown) {
+  const row = copyOf(song, shown.filter((t) => t.id === song.id).length);
+  liveTicks.add(keyOf(row));
+  return row;
+}
 const ownSongKeys = () => new Map([...songs.values()].map((t) => [songKeyOf(t), t]));
 const ownAlbum = (item) =>
   [...albums.values()].find((a) => looseKey(a.name) === looseKey(item.name) && sameArtist(a.lead, item.artist));
@@ -152,23 +162,19 @@ function renderSearch() {
   foundCards = [];
   const asked = online.text === text && online.answers.size > 0;
   const found = asked ? mergeFound() : { songs: [], albums: [], artists: [] };
-  const fresh = [];
-  if (found.songs.length) {
-    const known = ownSongKeys(),
-      shown = new Set(local);
-    for (const t of found.songs.map(foundSong)) {
-      const own = ownSong(t, known);
-      if (!own) fresh.push(t);
-      else if (!shown.has(own)) {
-        shown.add(own);
-        local.push(own);
-      }
-    }
-  }
+  // Every found song keeps its place in the live search. One that was downloaded from there
+  // does not move up to your own songs while this search is open.
+  const known = ownSongKeys();
+  const results = found.songs.map(foundSong).map((t) => ownSong(t, known) || t);
+  const stays = new Set(results.filter((t) => !t.remote && !online.had.has(t.id)));
+  local = local.filter((t) => !stays.has(t));
   const total = local.length;
   if (asked && !showAllLocal && total > MIN_LOCAL + 2) local = local.slice(0, MIN_LOCAL);
   // Very long lists only keep the rows near the screen and have no room for anything else.
   const withNew = asked && !(showAllLocal && total > 50);
+  const fresh = [];
+  if (withNew) for (const t of results) fresh.push(t.remote ? t : ownRow(t, [...local, ...fresh]));
+  liveFrom = local.length;
   visible = withNew ? [...local, ...fresh] : local;
   numbers = new Map([...local, ...fresh].map((t, i) => [keyOf(t), i < local.length ? i + 1 : i - local.length + 1]));
   const newAlbums = found.albums.filter((a) => {
@@ -193,7 +199,7 @@ function renderSearch() {
   }
   const head = document.createElement("div");
   head.className = "newMusic";
-  const nothing = !fresh.length && !newAlbums.length && !found.artists.length;
+  const nothing = !fresh.some((t) => t.remote) && !newAlbums.length && !found.artists.length;
   head.innerHTML = `<div class="newHead"><h2>Live search</h2><small role="status">${status || (nothing ? "Nothing new found." : "")}</small></div>
  ${shelf("Artists", found.artists.map((a) => foundCard("artist", a)))}${shelf("Albums", newAlbums.map((a) => foundCard("album", a)))}
  ${fresh.length ? `<div class="shelfHead"><h2>Songs</h2></div>${trackHeader()}` : ""}`;
@@ -249,6 +255,43 @@ async function openFound({ kind, item }, button) {
   if (turn !== openTurn || page !== from) return;
   if (!album) return tell("This album could not be opened.");
   navigate(album.key);
+}
+// Opens the page of an artist or album of which only the name is known.
+async function openByName(link) {
+  const { liveArtist, liveAlbum, artist } = link.dataset;
+  const own = liveAlbum && ownAlbum({ name: liveAlbum, artist });
+  if (own) return navigate(own.key);
+  const turn = ++openTurn,
+    from = page;
+  link.classList.add("opening");
+  const found = await (liveAlbum ? albumByName(liveAlbum, artist) : artistByName(liveArtist)).catch(() => null);
+  link.classList.remove("opening");
+  if (turn !== openTurn || page !== from) return;
+  if (found) return liveAlbum ? navigate(found.key) : openFoundArtist(found);
+  const mine = liveArtist && artistIndex.get(artistKey(liveArtist));
+  if (mine) return navigate(mine.key);
+  tell(`No page was found for “${liveAlbum || liveArtist}”.`);
+}
+// Only Deezer has pages of artists. Of several with the same name the best known one is taken.
+async function artistByName(name) {
+  const { artists } = await api("/api/find", { source: "deezer", term: name });
+  return artists.filter((a) => nameKey(a.name) === nameKey(name)).sort((a, b) => (b.fans || 0) - (a.fans || 0))[0];
+}
+async function albumByName(name, artist) {
+  const exact = (a) => normalize(a.name) === normalize(name);
+  for (const source of searchable().filter((source) => source !== "youtube")) {
+    const data = await api("/api/find", { source, term: artist + " " + name }).catch(() => null);
+    if (!data) continue;
+    // On an album of several artists only the song has the artist's name.
+    const bySong = data.songs
+      .filter((s) => s.album_id)
+      .map((s) => ({ source, id: +s.album_id, name: s.album, artist: primary(s.artist), cover: s.cover }));
+    const fits = [...data.albums, ...bySong]
+      .filter((a) => looseKey(a.name) === looseKey(name) && sameArtist(a.artist, artist))
+      .sort((a, b) => exact(b) - exact(a));
+    const album = fits[0] && (await readFoundAlbum(fits[0]).catch(() => null));
+    if (album) return album;
+  }
 }
 // Your own page of a found album also shows the songs you do not have yet. When its own search
 // does not find them, they come from the album that was clicked.
@@ -308,10 +351,10 @@ function renderFoundArtist(person) {
   const known = ownSongKeys();
   foundCards = [];
   visible = [];
-  // Songs you have get a tick here. They are played from your own library.
+  // Songs you have get a tick here and can be played.
   for (const t of person.songs.map(foundSong)) {
-    t.own = ownSong(t, known)?.id;
-    visible.push(t);
+    const own = ownSong(t, known);
+    visible.push(own ? ownRow(own, visible) : t);
   }
   numbers = new Map(visible.map((t, i) => [keyOf(t), i + 1]));
   const cards = person.albums

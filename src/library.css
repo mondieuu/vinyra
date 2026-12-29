@@ -1332,6 +1332,10 @@ textarea,
 .artistLink {
   cursor: pointer;
 }
+:is(.artistLink, .albumLink).opening {
+  opacity: 0.55;
+  cursor: progress;
+}
 .artistLink:hover {
   text-decoration: underline;
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- **Links of single YouTube videos** can be pasted into the download box again, for music that is only an ordinary video. The picture of the video becomes the cover.
+- **Downloaded songs play in the live search:** a song you have keeps its place there, on the search page and on the page of an artist, with a tick and a play button. It can be played as soon as it is downloaded.
+- **Songs you already have** are marked "Downloaded" in the download list, can be played there and are not downloaded again. They still join the playlist of the link. Another format or another version of the song is downloaded.
+- **Artists and albums in Downloads are links:** click an artist to open their page in the live search, or an album to open it from your library or, when you do not have it, from the live search.
+
 ## 1.5.0
 
 - **Search for new music:** the search bar also finds songs, albums and artists you do not have, on Deezer, Apple Music and YouTube Music. Pick songs with Ctrl+click or open a whole album and download from there. A small record turns while it searches. A song that several services have is shown once.

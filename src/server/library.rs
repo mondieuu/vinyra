@@ -591,6 +591,7 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
                 "id": id,
                 "version": millis(modified),
                 "added": millis(added),
+                "format": format,
                 "name": path.file_stem().unwrap_or_default().to_string_lossy(),
                 "tags": tags
             });

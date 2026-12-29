@@ -537,6 +537,8 @@ function albumLink(d) {
 // with a number, so rows, the selection and the queue can tell them apart.
 const copyName = (id, n) => (n ? id + " #" + n : id);
 const keyOf = (t) => copyName(t.id, t.copy);
+// The rows of the live search that are your own songs. Their tick stays.
+const liveTicks = new Set();
 function copyOf(song, n) {
   if (!n) return song;
   song.copies ??= [];
@@ -662,9 +664,10 @@ async function libraryScan(moving) {
         });
       albums.get(key).rows.push(song);
     };
-    for (const { id, name, version, added, tags: d } of rows) {
+    for (const { id, name, version, added, format, tags: d } of rows) {
       const song = {
         id,
+        format,
         title: d.baslik || name,
         artist: d.sanatci || "",
         d,
@@ -685,7 +688,7 @@ async function libraryScan(moving) {
       if (songs.has(id) || !sonDurum?.calisiyor) landing.delete(id);
       else {
         songs.set(id, song);
-        place(song, song.d.group);
+        if (song.d.album) place(song, albumKey(song.d));
       }
     }
     loadReleases();
@@ -1228,8 +1231,7 @@ function songMenu(t, group, play) {
         },
       ]);
   }
-  // A found song that you have leads to your own album of it.
-  const { d } = (t.found && (songs.get(arrived.get(t.id)) || songs.get(t.own))) || t;
+  const { d } = t;
   if (d.album && albums.has(albumKey(d)) && page !== albumKey(d))
     go.push(["Go to album", () => navigate(albumKey(d))]);
   const [first] = credits(t.artist);
@@ -1249,7 +1251,7 @@ function menuForRow(i) {
   const chosen = chosenSongs();
   const groups = songMenu(t, group, chosen
     ? ["Play " + songCount(chosen.length), () => playCollection(chosen, chosen.indexOf(t), page, true)]
-    : ["Play", () => playCollection(visible, i)]);
+    : ["Play", () => playRow(i)]);
   const local = group.filter((s) => !s.remote);
   const list = playlistOf(page);
   if (list)
@@ -1837,6 +1839,11 @@ function clearSelection() {
   anchor = null;
   syncSelection();
 }
+// In a search your song can be among your own and in the live search. A selection over both
+// parts takes it once.
+function addSelected(t) {
+  if (page !== "search" || !t.copy || !selected.has(t.id)) selected.add(keyOf(t));
+}
 function selectRow(i, e) {
   const id = keyOf(visible[i]);
   const multi = e.ctrlKey || e.metaKey;
@@ -1844,7 +1851,7 @@ function selectRow(i, e) {
   if (!multi) selected.clear();
   if (e.shiftKey && start >= 0) {
     for (let n = Math.min(i, start); n <= Math.max(i, start); n++)
-      selected.add(keyOf(visible[n]));
+      addSelected(visible[n]);
   } else {
     if (multi && selected.has(id)) selected.delete(id);
     else selected.add(id);
@@ -1871,7 +1878,7 @@ $("#detail").addEventListener("dblclick", (e) => {
   const row = e.target.closest("[data-song]");
   if (!row || e.target.closest("button:not(.title), .artistLink") || e.shiftKey || e.ctrlKey)
     return;
-  playCollection(visible, +row.dataset.row);
+  playRow(+row.dataset.row);
 });
 // The first click has already opened the page. Music that plays from it goes on.
 $("#library").addEventListener("dblclick", (e) => {
@@ -1971,14 +1978,11 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") clearSelection();
   if (e.key === "Enter" && e.target.matches(".song[data-song] .title")) {
     e.preventDefault();
-    playCollection(
-      visible,
-      Number(e.target.closest("[data-song]").dataset.song),
-    );
+    playRow(Number(e.target.closest("[data-song]").dataset.song));
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a") {
     e.preventDefault();
-    for (const song of visible) selected.add(keyOf(song));
+    for (const song of visible) addSelected(song);
     syncSelection();
   }
 });
@@ -2404,7 +2408,7 @@ function renderTracks(album, p) {
  <span class="trackNumber">${numbers.get(keyOf(t)) ?? i + 1}${t.remote ? "" : `<button data-play="${i}" aria-label="${playing ? "Pause" : "Play"} ${esc(t.title)}">${symbolSvg(playing ? "pause" : "play")}</button>`}</span>${cover([t])}
  <div class="trackText"><button class="title" aria-pressed="${chosen}">${esc(t.title)}</button><small>${artistLinks(t.artist)}</small></div>
  ${album ? "" : t.found && t.d.album ? foundAlbumLink(t, i) : t.d.album ? albumLink(t.d) : "<span class=albumLink>—</span>"}<small class="length">${t.d.sure > 0 ? clockText(t.d.sure) : "—"}</small>
- ${album && ticks.has(t.id) ? `<button class="getTrack got" disabled title="Downloaded" aria-label="Downloaded">${getIcon(CHECK)}</button>` : t.found && isHere(t) ? `<button class="getTrack got" disabled title="In your library" aria-label="In your library">${getIcon(CHECK)}</button>` : t.remote && !isHere(t) ? `<button class="getTrack" data-get="${i}" title="Not downloaded · Download song" aria-label="Download ${esc(t.title)}">${getIcon(GET_ICON)}</button>` : ""}
+ ${album && ticks.has(t.id) ? `<button class="getTrack got" disabled title="Downloaded" aria-label="Downloaded">${getIcon(CHECK)}</button>` : liveTicks.has(keyOf(t)) ? `<button class="getTrack got" disabled title="In your library" aria-label="In your library">${getIcon(CHECK)}</button>` : t.remote && !isHere(t) ? `<button class="getTrack" data-get="${i}" title="Not downloaded · Download song" aria-label="Download ${esc(t.title)}">${getIcon(GET_ICON)}</button>` : ""}
 </div>`;
   }
   // YouTube Music does not say which album page it is.
@@ -2667,6 +2671,7 @@ window.addEventListener("resize", fitTitle);
 function renderLibrary(rebuild = true) {
   endDrag();
   trackWindow = null;
+  liveTicks.clear();
   if (rebuild) {
     $("#library").classList.toggle("grid", prefs.view === "grid");
     for (const mode of ["grid", "list"])
@@ -3072,7 +3077,7 @@ document.addEventListener("click", (e) => {
       at = chosen ? chosen.indexOf(visible[play]) : -1;
     if (isCurrent(visible[play])) togglePlayback();
     else if (at >= 0) playCollection(chosen, at, page, true);
-    else playCollection(visible, Number(play));
+    else playRow(Number(play));
   }
 });
 function addSong(list, song) {
@@ -4072,7 +4077,7 @@ function drawBand() {
   band.touched = state;
   selected.clear();
   for (const id of before) selected.add(id);
-  for (const i of touched) selected.add(keyOf(visible[i]));
+  for (const i of touched) addSelected(visible[i]);
   // A later Shift+click continues from the song where the rectangle began.
   if (touched.length) anchor = keyOf(visible[y < y0 ? touched.at(-1) : touched[0]]);
   syncSelection();
@@ -4393,8 +4398,7 @@ function lookupAlbum(a) {
 // Songs of album pages that were downloaded since Vinyra opened, with the file each
 // became. It is the answer even when the file has another title or album.
 const arrived = new Map();
-// `own` is your file of a song in the live search.
-const isHere = (t) => songs.has(arrived.get(t.id)) || songs.has(t.own);
+const isHere = (t) => songs.has(arrived.get(t.id));
 // Songs that are playable before the library was read again.
 const landing = new Map();
 // Songs whose tick is showing. Each one has its own time.
@@ -4414,29 +4418,32 @@ function landSong(job, id, file) {
   arrived.set(id, file);
   showTick(file);
   const a = albumAt(job.key),
-    old = a?.rows.find((t) => t.id === id);
-  if (!old || a.rows.some((t) => t.id === file)) return;
+    old = a ? a.rows.find((t) => t.id === id) : job.found?.get(id);
+  if (!old || a?.rows.some((t) => t.id === file)) return;
   let song = songs.get(file);
   if (!song) {
     song = {
       id: file,
       title: old.title,
       artist: old.artist,
-      d: { ...old.d, group: a.key },
+      d: a ? { ...old.d, group: a.key } : old.d,
+      // The album of a found song opens from its service until the library knows it.
+      found: old.found,
       url: `/medya/${file}?v=${Date.now()}`,
       added: Date.now(),
-      art: a.rows.find((t) => !t.remote && t.art && albumKey(t.d) === a.key)?.art || old.art,
+      art: a?.rows.find((t) => !t.remote && t.art && albumKey(t.d) === a.key)?.art || old.art,
     };
     songs.set(file, song);
     landing.set(file, song);
   }
-  a.rows[a.rows.indexOf(old)] = song;
-  const i = page === a.key ? visible.indexOf(old) : -1;
+  if (a) a.rows[a.rows.indexOf(old)] = song;
+  const i = page === job.key ? visible.findIndex((t) => t.id === id) : -1;
   if (i < 0) return;
-  visible[i] = song;
-  numbers.set(file, numbers.get(id));
-  if (selected.delete(id)) selected.add(file);
-  if (anchor === id) anchor = file;
+  visible[i] = a ? song : ownRow(song, visible);
+  const key = keyOf(visible[i]);
+  numbers.set(key, numbers.get(id));
+  if (selected.delete(id)) selected.add(key);
+  if (anchor === id) anchor = key;
   const row = $(`#trackRows > [data-id="${CSS.escape(id)}"]`);
   if (row) {
     const next = drawRow(i);
@@ -4445,12 +4452,13 @@ function landSong(job, id, file) {
     row.replaceWith(next);
   }
   const status = $("#detail .albumStatus");
-  if (status && a.complete) status.innerHTML = catalogStatus(a);
+  if (status && a?.complete) status.innerHTML = catalogStatus(a);
 }
 function showTick(id) {
   ticks.add(id);
   setTimeout(() => {
     ticks.delete(id);
+    if (liveTicks.has(id)) return;
     const tick = $(`#trackRows > [data-id="${CSS.escape(id)}"] .getTrack.got`);
     if (!tick) return;
     if (prefs.motion === false) return tick.remove();
@@ -4513,6 +4521,7 @@ async function startPageJob(key, name, wanted, start) {
   for (const t of rows) {
     job.items.set(t.id, -1);
     job.landed.delete(t.id);
+    if (t.found) (job.found ??= new Map()).set(t.id, t);
   }
   showAlbumJob();
   const started = await start(rows);
@@ -4665,6 +4674,9 @@ let playingPage = null;
 function playingPlace() {
   const t = queue[position];
   if (playingPage === "downloads") return { key: "downloads", name: "Downloads" };
+  // Music from an artist page of the live search belongs to that page.
+  const live = guests.get(playingPage);
+  if (live?.kind === "Artist") return live;
   const from = playingFrom && collection(playingFrom);
   if (t !== guest && from?.rows.some((r) => r.id === t.id)) return from;
   const album = t.d.album && albums.get(albumKey(t.d));
@@ -4676,7 +4688,7 @@ function showPlaying() {
   if (!t) return;
   // The page of an artist or playlist that already shows the song stays open.
   const { key } = playingPlace();
-  const stay = key === page;
+  const stay = key === page || (page === "search" && playingPage === "search" && visible.some(isCurrent));
   if (!stay) navigate(key);
   if (key === "downloads") return showPlayingDownload(t.id, stay);
   const i = visible.findIndex(isCurrent);
@@ -5228,6 +5240,12 @@ function playCollection(rows, index, from = page, only = false) {
   if (key) recent("recent", key, 24);
   startTrack(position);
   keepPlaying({ at: 0, list: true });
+}
+// Plays the open list from one of its rows. In a search, your own songs and the live search
+// are two lists.
+function playRow(i) {
+  const rows = page !== "search" || !liveFrom ? visible : i < liveFrom ? visible.slice(0, liveFrom) : visible.slice(liveFrom);
+  playCollection(rows, rows.indexOf(visible[i]));
 }
 function advance(ended = false) {
   if (!queue.length) return;

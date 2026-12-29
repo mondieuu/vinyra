@@ -472,6 +472,22 @@ setTimeout(async () => {
     fresh[0].querySelector(".getTrack").click();
     await new Promise((r) => setTimeout(r, 60));
     assert.deepEqual(sentSongs.map((song) => [song.arama, song.platform]), [["Artist New Song", "deezer"]]);
+    // A downloaded song stays in the live search, where it plays and has a tick.
+    // The pretended download has ended already, so it gets a job of its own.
+    w.eval("{ const t = visible.find((t) => t.title === 'New Song'); landSong({ key: 'search', found: new Map([[t.id, t]]) }, t.id, '99'); }");
+    const landed = $('#trackRows > [data-id="99"]');
+    assert.ok(landed.dataset.song && !landed.classList.contains("missing"));
+    assert.ok(landed.querySelector("[data-play]") && landed.querySelector(".getTrack.got"));
+    w.eval("redrawFound()");
+    assert.equal(w.document.querySelectorAll('#trackRows > [data-id^="99"]').length, 1);
+    assert.ok(w.eval("visible.findIndex((t) => t.id === '99') >= liveFrom"));
+    w.eval("songs.delete('99'); landing.delete('99'); arrived.clear(); redrawFound()");
+    // On the page of a found artist too.
+    w.eval(`guests.set("new:deezer:2", { key: "new:deezer:2", name: "Artist", kind: "Artist", rows: [], albums: [],
+      songs: ["Song 1", "New Song"].map((title, i) => ({ id: "deezer:" + i, source: "deezer", title, artist: "Artist", album: "Disc", duration: 120 })) });
+      navigate("new:deezer:2")`);
+    assert.deepEqual([...w.document.querySelectorAll("#trackRows > .song")].map((row) => !!row.querySelector("[data-play]")), [true, false]);
+    w.eval("guests.delete('new:deezer:2'); navigate('search')");
     // Uncertain songs are shown before the download.
     w.eval(`window.checked = []; rows = ["a", "b", "c"].map((name) => ({ satir: name, arama: name, format: "opus", state: name === "a" ? "hazir" : "kontrol", video: "v", found: "Other" }));
       checkSongs().then((go) => checked.push(go))`);
@@ -524,7 +540,40 @@ setTimeout(async () => {
     await new Promise((r) => setTimeout(r, 400));
     assert.equal(w.eval("readySongs().length"), 11);
     assert.doesNotMatch($("#ozet").textContent, /could not be opened/);
+    // A YouTube video is taken as a link, whatever its form, and playlists stay playlists.
+    const video = "https://www.youtube.com/watch?v=XT8fiaJ7suA";
+    for (const link of ["https://youtu.be/XT8fiaJ7suA?si=abc", video + "&list=RDXT8fiaJ7suA", "https://youtube.com/shorts/XT8fiaJ7suA"])
+      assert.equal(w.eval(`takesLink("${link}") && videoLink("${link}")`), video);
+    assert.equal(w.eval(`takesLink("${video}&list=PL123") && videoLink("${video}&list=PL123")`), "");
+    assert.ok(!w.eval('takesLink("https://www.youtube.com/@someone") || takesLink("https://example.org/watch?v=XT8fiaJ7suA")'));
     w.eval("clearList()");
+    // Names in the download list open their page of the live search.
+    w.fetch = async (url, opt) => {
+      if (url !== "/api/find") return plainFetch(url, opt);
+      const { artist } = JSON.parse(opt.body);
+      const artists = [["Other", 9, 1], ["New Band", 9, 2], ["New Band", 50, 3]].map(([name, fans, id]) => ({ source: "deezer", name, fans, id }));
+      return { ok: true, json: async () => (artist ? { songs: [], albums: [] } : { songs: [], albums: [], artists }) };
+    };
+    w.eval(`navigate("downloads"); rows = [{ satir: "x", arama: "x", format: "opus", state: "hazir", info: { title: "X", artist: "New Band", album: "New Disc" } }]; drawRows()`);
+    assert.equal($("#tablo [data-live-album]").dataset.artist, "New Band");
+    click("#tablo [data-live-artist]");
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(w.eval("page"), "new:deezer:3");
+    // A song you have is marked and not downloaded again, unless the format, the length or, for an
+    // album link, the album is another one.
+    w.eval(`navigate("downloads"); window.have = (more, info) => ownFile({ satir: "x", arama: "x", format: "opus", ...more, info: { title: "Song 1", artist: "Artist", album: "Elsewhere", ...info } });
+      songs.get("s0").format = "opus"`);
+    assert.equal(w.eval("have()?.id"), "s0");
+    assert.ok(!w.eval("have({ format: 'mp3' }) || have({ chosen: true }) || have({}, { title: 'Song 9' }) || have({ album_track: {} })"));
+    assert.ok(!w.eval("have({}, { duration: songs.get('s0').d.sure + 60 })"));
+    w.eval(`rows = ["Song 1", "Song 9"].map((title) => ({ satir: title, arama: title, format: "opus", state: "hazir", info: { title, artist: "Artist" } })); drawRows(); showSummary()`);
+    assert.equal($("#baslat").textContent, "Download 1 song");
+    assert.match($("#tablo .rozet").textContent, /Downloaded/);
+    assert.equal($("#tablo [data-done]").dataset.done, "s0");
+    // Its cover and album come from the file.
+    assert.match($("#tablo .art img").getAttribute("src"), /^\/medya\/\w+\/kapak/);
+    assert.equal($("#tablo .albumCell").textContent, "Disc");
+    w.eval("navigate('downloads'); clearList()");
     w.fetch = plainFetch;
     // Without the tools the window cannot be closed, not even when the download failed.
     w.eval("window.answers = []; toolInfo = { ytdlp: '', ffmpeg: false }; toolsReady().then((ready) => answers.push(ready))");
