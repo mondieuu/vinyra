@@ -2,15 +2,20 @@
 //! API. It has none for adding songs, so those are copied into its music folder, which has to be
 //! reachable from this computer (a shared folder, for example), and Jellyfin is asked to scan it.
 //! Nothing is ever deleted: a song that was on both sides and is gone from one is left alone.
+//! Songs that are only on the server are also shown in the library and played from there.
 
 use super::*;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader};
 use std::path::Path;
+use std::process::{Child, ChildStdout, Stdio};
 use std::sync::atomic::AtomicBool;
 use std::sync::LazyLock;
 
 const FILE: &str = "jellyfin.json";
+/// The songs of the server as they were last seen, so they are there at once at the next start
+const SONGS_FILE: &str = "jellyfin-songs.json";
 const PART: &str = "vinyra-jellyfin.part";
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -28,6 +33,9 @@ struct Config {
     folder: String,
     /// The same folder as the server names it, to help finding it
     places: Vec<String>,
+    /// Show the songs of the server in the library and play them from there
+    #[serde(default = "evet")]
+    listen: bool,
     send: bool,
     get: bool,
     auto: bool,
@@ -173,6 +181,22 @@ impl Client {
     /// Answers with the status and the body. With `target` the body goes into that folder as
     /// `PART`. A `body` makes it a POST, and `Null` an empty one.
     fn call(&self, path: &str, body: Option<&Value>, target: Option<&Path>) -> Result<(u16, Vec<u8>), String> {
+        let args: &[&str] = match target {
+            // Named without its folder, because curl does not take every letter there.
+            Some(_) => &["-w", "\n%{http_code}", "--speed-limit", "1000", "--speed-time", "60", "-o", PART],
+            None => &["-w", "\n%{http_code}", "--max-time", "120"],
+        };
+        let out = self.curl(path, body, None, args, target)?.wait_with_output().map_err(|e| format!("Could not start curl: {e}"))?;
+        if !out.status.success() {
+            let reason = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Could not reach Jellyfin. {}", reason.trim()));
+        }
+        let cut = out.stdout.iter().rposition(|&b| b == b'\n').unwrap_or(0);
+        let status = std::str::from_utf8(&out.stdout[cut..]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+        Ok((status, out.stdout[..cut].to_vec()))
+    }
+
+    fn curl(&self, path: &str, body: Option<&Value>, range: Option<&str>, args: &[&str], dir: Option<&Path>) -> Result<Child, String> {
         let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
         let mut auth = format!(
             r#"MediaBrowser Client="Vinyra", Device="Windows", DeviceId="{}", Version="{}""#,
@@ -192,27 +216,20 @@ impl Client {
             let data = if body.is_null() { String::new() } else { downloader::ascii_json(body) };
             input += &format!("header = \"Content-Type: application/json\"\ndata-raw = \"{}\"\n", quoted(&data));
         }
+        if let Some(range) = range {
+            input += &format!("header = \"Range: {}\"\n", quoted(range));
+        }
         let mut cmd = downloader::komut("curl.exe");
-        cmd.args(["-q", "-sS", "-g", "--proto", "=http,https", "--connect-timeout", "10", "-w", "\n%{http_code}", "-K", "-"]);
-        match target {
-            // Named without its folder, because curl does not take every letter there.
-            Some(dir) => cmd.args(["--speed-limit", "1000", "--speed-time", "60", "-o", PART]).current_dir(dir),
-            None => cmd.args(["--max-time", "120"]),
-        };
-        use std::process::Stdio;
-        let failed = |e: std::io::Error| format!("Could not start curl: {e}");
-        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(failed)?;
+        cmd.args(["-q", "-sS", "-g", "--proto", "=http,https", "--connect-timeout", "10", "-K", "-"]).args(args);
+        if let Some(dir) = dir {
+            cmd.current_dir(dir);
+        }
+        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+            .map_err(|e| format!("Could not start curl: {e}"))?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(input.as_bytes());
         }
-        let out = child.wait_with_output().map_err(failed)?;
-        if !out.status.success() {
-            let reason = String::from_utf8_lossy(&out.stderr);
-            return Err(format!("Could not reach Jellyfin. {}", reason.trim()));
-        }
-        let cut = out.stdout.iter().rposition(|&b| b == b'\n').unwrap_or(0);
-        let status = std::str::from_utf8(&out.stdout[cut..]).ok().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
-        Ok((status, out.stdout[..cut].to_vec()))
+        Ok(child)
     }
 
     fn json(&self, path: &str, body: Option<&Value>) -> Result<Value, String> {
@@ -230,7 +247,7 @@ impl Client {
         let (mut songs, mut seen, mut start) = (vec![], HashSet::new(), 0);
         loop {
             let page = self.json(
-                &format!("/Items?userId={user}&includeItemTypes=Audio&recursive=true&fields=Path,MediaSources&enableImages=false&enableUserData=false&sortBy=SortName&startIndex={start}&limit={PAGE}"),
+                &format!("/Items?userId={user}&includeItemTypes=Audio&recursive=true&fields=Path,MediaSources,DateCreated&enableImageTypes=Primary&enableUserData=false&sortBy=SortName&startIndex={start}&limit={PAGE}"),
                 None,
             )?;
             let items = page["Items"].as_array().ok_or("Jellyfin gave an answer that Vinyra cannot read.")?;
@@ -265,7 +282,8 @@ struct Local {
     created: u64,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 struct Remote {
     id: String,
     path: String,
@@ -276,12 +294,24 @@ struct Remote {
     size: u64,
     /// `None` when Vinyra does not play this kind of file
     format: Option<Format>,
+    album_artist: String,
+    track: Option<u64>,
+    disc: Option<u64>,
+    year: Option<u64>,
+    /// When it came to the server, as the server writes it
+    added: String,
+    /// The song or album whose picture is its cover, and the id of the picture
+    cover: Option<(String, String)>,
+}
+
+fn is_id(id: &str) -> bool {
+    id.len() >= 16 && id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
 }
 
 fn read_remote(v: &Value) -> Option<Remote> {
     let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
     let id = text(&v["Id"]);
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-') {
+    if !is_id(&id) {
         return None;
     }
     let source = &v["MediaSources"][0];
@@ -291,8 +321,15 @@ fn read_remote(v: &Value) -> Option<Remote> {
         Some((_, ext)) => ext.to_lowercase(),
         None => text(&source["Container"]).split(',').find(|c| ["mp3", "m4a", "flac", "wav", "opus"].contains(c))?.to_string(),
     };
+    // Songs of an album share its picture, so it is only fetched once.
+    let cover = [("AlbumId", &v["AlbumPrimaryImageTag"]), ("Id", &v["ImageTags"]["Primary"])]
+        .into_iter()
+        .find_map(|(owner, tag)| Some((v[owner].as_str().filter(|id| is_id(id))?.to_string(), tag.as_str()?.to_string())));
+    let album_artist = text(&v["AlbumArtist"]);
     let mut artists: Vec<String> = v["Artists"].as_array().into_iter().flatten().map(text).collect();
-    artists.push(text(&v["AlbumArtist"]));
+    if !artists.contains(&album_artist) {
+        artists.push(album_artist.clone());
+    }
     artists.retain(|a| !a.is_empty());
     Some(Remote {
         id,
@@ -303,6 +340,12 @@ fn read_remote(v: &Value) -> Option<Remote> {
         size: source["Size"].as_u64().unwrap_or(0),
         format: Format::HEPSI.into_iter().find(|f| f.ext() == kind),
         path,
+        album_artist,
+        track: v["IndexNumber"].as_u64(),
+        disc: v["ParentIndexNumber"].as_u64(),
+        year: v["ProductionYear"].as_u64(),
+        added: text(&v["DateCreated"]),
+        cover,
     })
 }
 
@@ -428,17 +471,8 @@ fn read_locals(medya: &library::Medya, root: &Path) -> Vec<Local> {
             .filter(|r| modified.is_some() && r.modified == modified && r.size == size && r.tags.sure > 0.0)
             .map(|r| r.tags.clone());
         let tags = known.or_else(|| library::metadata(&path)).unwrap_or_default();
-        let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        locals.push(Local {
-            title: tags.baslik.filter(|t| !t.trim().is_empty()).unwrap_or(name),
-            artist: tags.sanatci.unwrap_or_default(),
-            album: tags.album.unwrap_or_default(),
-            album_artist: tags.album_artist.unwrap_or_default(),
-            secs: tags.sure,
-            size,
-            created: millis(info.and_then(|m| m.created().ok()).or(modified)),
-            path,
-        });
+        let created = millis(info.and_then(|m| m.created().ok()).or(modified));
+        locals.push(Local { size, created, ..local_of(&path, &tags) });
     }
     locals
 }
@@ -532,6 +566,7 @@ fn prepare(medya: &library::Medya, folder: &Path, again: bool) -> Result<Job, St
     let client = Client::new(&config)?;
     let root = std::fs::canonicalize(folder).map_err(|_| "Music folder not found")?;
     let remotes = client.songs(&config.user_id)?;
+    remember(&config, &remotes);
     let locals = read_locals(medya, &root);
     let mut plan = plan(&locals, &remotes, &config.songs, again, now());
     if !config.send || config.folder.is_empty() {
@@ -637,6 +672,234 @@ fn sync(medya: &library::Medya, folder: &Path, again: bool) -> Result<(), String
     }
 }
 
+// ------------------------------------------------------------- Listening without downloading
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Seen {
+    server_id: String,
+    user_id: String,
+    songs: Vec<Remote>,
+}
+
+static SEEN: LazyLock<Mutex<Seen>> = LazyLock::new(|| {
+    let saved = songs_file().and_then(|f| std::fs::read(f).ok());
+    Mutex::new(saved.and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default())
+});
+
+fn songs_file() -> Option<PathBuf> {
+    Some(crate::tools::data_dir()?.join(SONGS_FILE))
+}
+
+fn seen() -> std::sync::MutexGuard<'static, Seen> {
+    SEEN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Keeps the songs of the server and answers whether something is new.
+fn remember(config: &Config, songs: &[Remote]) -> bool {
+    let mut seen = seen();
+    if seen.server_id == config.server_id && seen.user_id == config.user_id && seen.songs == songs {
+        return false;
+    }
+    *seen = Seen { server_id: config.server_id.clone(), user_id: config.user_id.clone(), songs: songs.to_vec() };
+    if let (Some(file), Ok(data)) = (songs_file(), serde_json::to_vec(&*seen)) {
+        if let Err(e) = store::replace(&file, &data) {
+            eprintln!("Could not save the songs of Jellyfin: {e}");
+        }
+    }
+    true
+}
+
+/// The id of the song in Vinyra. It looks like those of files and stays the same everywhere.
+fn page_id(id: &str) -> String {
+    id.chars().filter(|c| *c != '-').take(16).collect::<String>().to_lowercase()
+}
+
+fn art_id(cover: &(String, String)) -> String {
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(cover, &mut hash);
+    format!("{:016x}", std::hash::Hasher::finish(&hash))
+}
+
+/// Covers that are still in use.
+pub(super) fn arts() -> Vec<String> {
+    seen().songs.iter().filter_map(|r| r.cover.as_ref().map(art_id)).collect()
+}
+
+/// A song of the library as it is compared with those on the server.
+fn local_of(path: &Path, tags: &downloader::Dogrulama) -> Local {
+    let name = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    Local {
+        title: tags.baslik.clone().filter(|t| !t.trim().is_empty()).unwrap_or(name),
+        artist: tags.sanatci.clone().unwrap_or_default(),
+        album: tags.album.clone().unwrap_or_default(),
+        album_artist: tags.album_artist.clone().unwrap_or_default(),
+        secs: tags.sure,
+        size: 0,
+        created: 0,
+        path: path.to_path_buf(),
+    }
+}
+
+/// The songs that are only on the server, in the form of the library scan. `moved` leads from a
+/// song that is on this computer now to its file.
+fn rows(medya: &library::Medya, folder: &Path) -> Value {
+    let config = config();
+    if config.key.is_empty() || !config.listen {
+        return json!({ "rows": [], "moved": {} });
+    }
+    if seen().server_id != config.server_id || seen().user_id != config.user_id {
+        return json!({ "rows": [], "moved": {} });
+    }
+    let root = std::fs::canonicalize(folder).unwrap_or_default();
+    let (mut by_title, mut by_path) = (HashMap::<String, Vec<(Local, String)>>::new(), HashMap::new());
+    if !root.as_os_str().is_empty() {
+        for (id, song) in medya.lock().unwrap().iter().filter(|(_, song)| song.path.starts_with(&root)) {
+            by_path.insert(song.path.to_string_lossy().into_owned(), id.clone());
+            let local = local_of(&song.path, &song.tags);
+            by_title.entry(plain(&local.title)).or_default().push((local, id.clone()));
+        }
+    }
+    let known: HashMap<&str, &str> = config.songs.iter().filter_map(|k| Some((k.id.as_deref()?, k.path.as_str()))).collect();
+    let (mut rows, mut moved) = (vec![], serde_json::Map::new());
+    for r in seen().songs.iter().filter(|r| r.format.is_some()) {
+        // The index also remembers files that are gone.
+        let file = known.get(r.id.as_str()).filter(|path| Path::new(path).is_file()).and_then(|path| by_path.get(*path)).or_else(|| {
+            by_title.get(&plain(&r.title))?.iter().find(|(l, _)| same(l, r) && l.path.is_file()).map(|(_, id)| id)
+        });
+        if let Some(id) = file {
+            moved.insert(page_id(&r.id), json!(id));
+            continue;
+        }
+        let some = |text: &str| Some(text.to_string()).filter(|t| !t.is_empty());
+        // The artist of the album is only added for comparing.
+        let guests = if r.artists.len() > 1 && r.artists.last() == Some(&r.album_artist) { &r.artists[..r.artists.len() - 1] } else { &r.artists[..] };
+        rows.push(json!({
+            "id": page_id(&r.id), "version": 0, "date": r.added, "format": r.format, "name": r.title, "stream": true,
+            "tags": {
+                "baslik": r.title, "sanatci": guests.join(", "), "album": some(&r.album), "album_artist": some(&r.album_artist),
+                "track": r.track.map(|n| n.to_string()), "disc": r.disc.map(|n| n.to_string()), "year": r.year,
+                "sure": r.secs, "durum": "tamam", "kapak": r.cover.is_some(), "art_id": r.cover.as_ref().map(art_id),
+            },
+        }));
+    }
+    json!({ "rows": rows, "moved": moved })
+}
+
+/// Asks the server for its songs and answers whether something changed.
+fn refresh() -> Result<Value, String> {
+    let config = config();
+    if config.key.is_empty() || !config.listen {
+        return Ok(json!({ "changed": false }));
+    }
+    let songs = Client::new(&config)?.songs(&config.user_id)?;
+    Ok(json!({ "changed": remember(&config, &songs), "count": songs.len() }))
+}
+
+/// The answer of the server while it still arrives. Skipping a song ends curl too.
+struct Live {
+    child: Child,
+    out: BufReader<ChildStdout>,
+}
+
+impl Read for Live {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.out.read(buf)
+    }
+}
+
+impl Drop for Live {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Status and headers, in lower case. An answer such as "100 Continue" before them is skipped.
+fn read_head(out: &mut impl BufRead) -> Option<(u16, HashMap<String, String>)> {
+    loop {
+        let mut line = String::new();
+        out.read_line(&mut line).ok()?;
+        let status: u16 = line.strip_prefix("HTTP/")?.split_whitespace().nth(1)?.parse().ok()?;
+        let mut headers = HashMap::new();
+        loop {
+            let mut line = String::new();
+            if out.read_line(&mut line).ok()? == 0 {
+                return None;
+            }
+            let Some((name, value)) = line.trim_end().split_once(':') else { break };
+            headers.insert(name.to_lowercase(), value.trim().to_string());
+        }
+        if status >= 200 {
+            return Some((status, headers));
+        }
+    }
+}
+
+/// Sends a song of the server to the player, or its cover. `false` when there is no such song.
+pub(super) fn play(req: Request, id: &str, rest: &str) -> Result<(), Request> {
+    let Some(song) = seen().songs.iter().find(|r| page_id(&r.id) == id).cloned() else { return Err(req) };
+    let rest = rest.to_string();
+    thread::spawn(move || {
+        let client = match Client::new(&config()) {
+            Ok(client) => client,
+            Err(e) => return hata(req, 502, &e),
+        };
+        if rest.starts_with("kapak") {
+            let size = rest.strip_prefix("kapak/").and_then(|s| s.parse().ok()).filter(|s| thumbs::SIZES.contains(s));
+            return match song.cover.and_then(|cover| picture(&client, &cover, size)) {
+                Some((kind, data)) => {
+                    let _ = req.respond(
+                        Response::from_data(data)
+                            .with_header(library::header("Content-Type", kind))
+                            .with_header(library::header("Cache-Control", "private, max-age=86400")),
+                    );
+                }
+                None => hata(req, 404, "No cover"),
+            };
+        }
+        // The file as it is, without converting it.
+        let path = format!("/Audio/{}/stream?static=true", song.id);
+        let range = baslik(&req, "Range").filter(|r| r.starts_with("bytes=") && r[6..].bytes().all(|b| b.is_ascii_digit() || b == b'-'));
+        let mut child = match client.curl(&path, None, range.as_deref(), &["-i"], None) {
+            Ok(child) => child,
+            Err(e) => return hata(req, 502, &e),
+        };
+        let Some(out) = child.stdout.take() else { return hata(req, 502, "Could not reach Jellyfin.") };
+        // Nobody reads it, and a full pipe would stop curl.
+        drop(child.stderr.take());
+        let mut live = Live { child, out: BufReader::with_capacity(64 * 1024, out) };
+        let Some((status, head)) = read_head(&mut live.out) else { return hata(req, 502, "Could not reach Jellyfin.") };
+        if !matches!(status, 200 | 206 | 416) {
+            return hata(req, 502, &problem(status));
+        }
+        let mut headers = vec![
+            library::header("Accept-Ranges", "bytes"),
+            library::header("Content-Type", library::mime(song.format.unwrap_or(Format::Mp3))),
+        ];
+        if let Some(value) = head.get("content-range").filter(|v| v.is_ascii()) {
+            headers.push(library::header("Content-Range", value));
+        }
+        let size = head.get("content-length").and_then(|n| n.parse().ok());
+        let _ = req.respond(Response::new(tiny_http::StatusCode(status), headers, live, size, None));
+    });
+    Ok(())
+}
+
+fn picture(client: &Client, cover: &(String, String), size: Option<u32>) -> Option<(&'static str, Vec<u8>)> {
+    let key = art_id(cover);
+    if let Some(data) = size.and_then(|size| thumbs::kept(&key, size)) {
+        return Some(("image/jpeg", data));
+    }
+    let width = size.map_or(1400, |size| size * 2);
+    let (status, data) = client.call(&format!("/Items/{}/Images/Primary?maxWidth={width}&quality=90&format=Jpg", cover.0), None, None).ok()?;
+    let kind = library::image_type(&data).filter(|_| status == 200)?;
+    Some(match size.and_then(|size| thumbs::make(&data, size, Some(&key))) {
+        Some(small) => ("image/jpeg", small),
+        None => (kind, data),
+    })
+}
+
 // ------------------------------------------------------------- Requests of the page
 
 #[derive(Deserialize)]
@@ -650,6 +913,7 @@ struct SignIn {
 struct Choices {
     klasor: PathBuf,
     folder: String,
+    listen: bool,
     send: bool,
     get: bool,
     auto: bool,
@@ -671,7 +935,7 @@ fn status() -> Value {
     let p = PROGRESS.lock().unwrap_or_else(|e| e.into_inner()).clone();
     json!({
         "connected": !c.key.is_empty(), "url": c.url, "server": c.server, "user": c.user, "folder": c.folder,
-        "places": c.places, "send": c.send, "get": c.get, "auto": c.auto, "started": c.started, "progress": p,
+        "places": c.places, "listen": c.listen, "send": c.send, "get": c.get, "auto": c.auto, "started": c.started, "progress": p,
     })
 }
 
@@ -709,7 +973,7 @@ fn connect(body: SignIn) -> Result<(), String> {
     change(|c| {
         if c.server_id != server_id {
             // Nothing is known about another server.
-            *c = Config { send: true, get: true, auto: true, ..Default::default() };
+            *c = Config { listen: true, send: true, auto: true, ..Default::default() };
         }
         c.url = url;
         c.server = info["ServerName"].as_str().unwrap_or("Jellyfin").into();
@@ -759,6 +1023,7 @@ fn choose(body: Choices) -> Result<(), String> {
             c.songs.retain(|k| k.id.is_some());
         }
         c.folder = folder;
+        c.listen = body.listen;
         c.send = body.send;
         c.get = body.get;
         c.auto = body.auto;
@@ -783,7 +1048,8 @@ fn check(medya: &library::Medya, body: &Start) -> Result<Value, String> {
 /// Answers whether it was started.
 fn start(medya: library::Medya, body: Start) -> bool {
     let c = config();
-    if body.auto && !(c.auto && c.started && !c.key.is_empty()) {
+    let copies = c.get || (c.send && !c.folder.is_empty());
+    if body.auto && !(c.auto && c.started && copies && !c.key.is_empty()) {
         return false;
     }
     {
@@ -827,6 +1093,8 @@ pub(super) fn handle(app: &Uygulama, mut req: Request, action: &str) {
                 STOP.store(true, Ordering::SeqCst);
                 Ok(status())
             }
+            "songs" => read::<KlasorIstek>(body).map(|body| rows(&medya, Path::new(&body.klasor))),
+            "refresh" => refresh(),
             // Asked again by the page when the running one is done.
             "sync" if busy => Ok(json!({ "started": false, "busy": true })),
             _ if busy => Err("Wait until the sync with Jellyfin is done, or stop it.".into()),
@@ -860,7 +1128,7 @@ mod tests {
     fn remote(id: &str, name: &str) -> Remote {
         Remote {
             id: id.into(), path: format!("/music/Band/Disc/{name}.opus"), title: name.into(), artists: vec!["Band".into()],
-            album: "Disc".into(), secs: 201.0, size: 5, format: Some(Format::Opus),
+            album: "Disc".into(), secs: 201.0, size: 5, format: Some(Format::Opus), ..Default::default()
         }
     }
 
@@ -907,6 +1175,24 @@ mod tests {
         let p = plan(&[local("Song", 1)], &[renamed], &songs, false, 9);
         assert_eq!((p.send.len(), p.get.len()), (0, 0));
         assert_eq!(p.known[0].id.as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn reads_answers_of_the_server() {
+        let mut answer = &b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 206 \r\nContent-Length: 3\r\ncontent-range: bytes 0-2/9\r\n\r\nabc"[..];
+        let (status, headers) = read_head(&mut answer).unwrap();
+        assert_eq!((status, headers["content-length"].as_str(), headers["content-range"].as_str()), (206, "3", "bytes 0-2/9"));
+        assert_eq!(answer, b"abc");
+        assert!(read_head(&mut &b""[..]).is_none());
+        let song = json!({
+            "Id": "0123456789abcdef0123456789abcdef", "Name": "Song", "Artists": ["A", "B"], "AlbumArtist": "A", "AlbumId": "ffff456789abcdef0123456789abcdef",
+            "AlbumPrimaryImageTag": "tag", "RunTimeTicks": 2000000000u64, "MediaSources": [{ "Container": "mp3", "Size": 7 }],
+        });
+        let song = read_remote(&song).unwrap();
+        assert_eq!((song.secs, song.artists.len(), song.format), (200.0, 2, Some(Format::Mp3)));
+        assert_eq!(song.cover.unwrap().0, "ffff456789abcdef0123456789abcdef");
+        assert_eq!(page_id(&song.id), "0123456789abcdef");
+        assert!(read_remote(&json!({ "Id": "../../Users", "Name": "x" })).is_none());
     }
 
     #[test]

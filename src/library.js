@@ -96,16 +96,17 @@ document.body.insertAdjacentHTML(
  </section>
  <section class="settingGroup" id="jellyfin"><h2>Jellyfin</h2>
   <form id="jellyfinSignIn">
-   <p>Keep your songs on your own Jellyfin server too, and get the songs that are only there. Your password is used once to sign in and is not saved.</p>
+   <p>Play the songs on your own Jellyfin server without downloading them, and send your songs there. Your password is used once to sign in and is not saved.</p>
    <div class="settingRow folderRow"><input type="text" id="jellyfinUrl" spellcheck="false" required placeholder="http://192.168.1.10:8096" aria-label="Address of the Jellyfin server"></div>
    <div class="settingRow folderRow"><input type="text" id="jellyfinUser" spellcheck="false" required autocomplete="off" placeholder="User name" aria-label="Jellyfin user name"><input type="password" id="jellyfinPassword" autocomplete="off" placeholder="Password" aria-label="Jellyfin password"><button>Connect</button></div>
   </form>
   <div id="jellyfinReady" hidden>
    <div class="settingRow"><span><span id="jellyfinName"></span><small id="jellyfinInfo" aria-live="polite"></small></span><span class="line"><button type="button" id="jellyfinSync">Sync now</button><button type="button" id="jellyfinOut">Sign out</button></span></div>
+   <label class="settingRow"><span>Show Jellyfin songs in my library<small>They play from the server, without downloading them. This needs a connection to it.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinListen"></label>
    <label class="settingRow"><span>Send my songs to Jellyfin<small>Copies them into the folder below, sorted by artist and album.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinSend"></label>
    <div class="settingRow folderRow"><input type="text" id="jellyfinFolder" spellcheck="false" placeholder="\\\\server\\music" aria-label="Music folder of Jellyfin"></div>
    <p id="jellyfinPlaces"></p>
-   <label class="settingRow"><span>Get songs from Jellyfin<small>Downloads the songs that are only there into your music folder.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinGet"></label>
+   <label class="settingRow"><span>Download all songs from Jellyfin<small>Saves every song that is only there in your music folder. Not needed for listening.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinGet"></label>
    <label class="settingRow"><span>Sync by itself<small>When Vinyra opens and after every download. Starts after your first sync.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinAuto"></label>
    <p>Nothing is ever deleted. A song you delete on one side stays on the other and does not come back.</p>
   </div>
@@ -653,9 +654,12 @@ async function libraryScan(moving) {
   const generation = ++scanId;
   try {
     const rows = await api("/api/kitaplik", { klasor: ayarlar().klasor });
+    // Songs that are only on the Jellyfin server. A file on this computer comes first.
+    const far = await api("/api/jellyfin/songs", { klasor: ayarlar().klasor }).catch(() => ({}));
     if (generation !== scanId) return;
     scanned = true;
-    movedIds = new Map(rows.flatMap((row) => (row.was || []).map((old) => [old, row.id])));
+    movedIds = new Map([...Object.entries(far.moved || {}), ...rows.flatMap((row) => (row.was || []).map((old) => [old, row.id]))]);
+    for (const row of far.rows || []) rows.push({ ...row, added: Date.parse(row.date) || 0 });
     followMoves();
     songs = new Map();
     aliases.clear();
@@ -680,10 +684,12 @@ async function libraryScan(moving) {
         });
       albums.get(key).rows.push(song);
     };
-    for (const { id, name, version, added, format, tags: d } of rows) {
+    for (const { id, name, version, added, format, stream, tags: d } of rows) {
       const song = {
         id,
         format,
+        // Played from the Jellyfin server, without a file here
+        stream,
         title: d.baslik || name,
         artist: d.sanatci || "",
         d,
@@ -808,6 +814,7 @@ async function refreshPage() {
   refreshing = true;
   if (page === "downloads") anketle();
   const ok = await libraryScan(true);
+  refreshJellyfin();
   refreshing = false;
   if (ok && prefs.motion !== false)
     $(page === "downloads" ? ".kap" : "#detail").animate([{ opacity: 0.35 }, { opacity: 1 }], {
@@ -1232,8 +1239,8 @@ function songMenu(t, group, play) {
       () => cancelSongs(coming.filter((s) => canCancel(job, s.id)).map((s) => job.items.get(s.id))),
     ]);
   if (!t.remote) {
+    if (!t.stream) edit.push(["Find another version", () => forOne(findAnother)]);
     edit.push(
-      ["Find another version", () => forOne(findAnother)],
       ["Choose cover", () => forOne(chooseCover)],
     );
     if (prefs.covers?.[t.id])
@@ -1253,7 +1260,7 @@ function songMenu(t, group, play) {
   const [first] = credits(t.artist);
   if (first && artistIndex.has(artistKey(first)) && page !== artistKey(first))
     go.push(["Go to " + first, () => navigate(artistKey(first))]);
-  if (!t.remote)
+  if (!t.remote && !t.stream)
     go.push(["Show in File Explorer", () => api("/api/show", t.id).catch((e) => tell(e.message))]);
   return [basic, edit, go];
 }
@@ -1283,7 +1290,7 @@ function menuForRow(i) {
         renderMoving();
       },
     ]);
-  const files = uniqueSongs(local);
+  const files = uniqueSongs(local.filter((t) => !t.stream));
   if (files.length && page !== "home")
     groups[1].push([
       files.length > 1 ? `Delete ${files.length} songs` : "Delete song",
@@ -1313,7 +1320,7 @@ function collectionMenu(key) {
       ["Delete playlist", () => askDeleteList(list), "danger"],
     );
   // A song shown here can belong to another album, which keeps it.
-  const own = item?.kind === "Album" ? rows.filter((t) => albumKey(t.d) === key) : [];
+  const own = item?.kind === "Album" ? rows.filter((t) => albumKey(t.d) === key && !t.stream) : [];
   if (own.length)
     edit.push(["Delete album", () => askDeleteAlbum(item, own), "danger"]);
   if (item?.kind === "Artist" && ownSongs(item).length)
@@ -1386,7 +1393,7 @@ function dropList(list) {
   else renderMoving();
 }
 async function askDeleteList(list) {
-  const rows = uniqueSongs(tracks(list.ids));
+  const rows = uniqueSongs(tracks(list.ids)).filter((t) => !t.stream);
   const sure = await askFirst(
     `Are you sure you want to delete “${list.name}”?`,
     "This deletes the playlist. Its songs stay in your library.",
@@ -1413,7 +1420,7 @@ async function askDeleteAlbum(album, rows) {
 // Songs where the artist comes first. On the others they are only a guest.
 const ownSongs = (person) =>
   person.rows.filter((t) =>
-    [t.artist, t.d.album_artist].some((names) => {
+    !t.stream && [t.artist, t.d.album_artist].some((names) => {
       const [first] = credits(names);
       return first && artistKey(first) === person.key;
     }),
@@ -1658,12 +1665,12 @@ function showJellyfin() {
     // Not over an address that is just being typed.
     if (document.activeElement !== field && (connected || !field.value)) field.value = value || "";
   }
-  for (const id of ["Send", "Get", "Auto"]) $("#jellyfin" + id).checked = !!jellyfin[id.toLowerCase()];
+  for (const id of ["Listen", "Send", "Get", "Auto"]) $("#jellyfin" + id).checked = !!jellyfin[id.toLowerCase()];
   $("#jellyfinName").textContent = `${jellyfin.server} · ${jellyfin.user}`;
   const steps = { comparing: "Comparing both sides…", scanning: "Asking Jellyfin to scan…", sending: "Sending", getting: "Getting" };
   $("#jellyfinInfo").textContent = p.running
     ? p.total && p.song && p.stage !== "scanning" ? `${steps[p.stage]} ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.song}` : steps[p.stage] || ""
-    : jellyfinResult(p) || (jellyfin.started ? "Connected" : "Connected. Press Sync now to start. After that it syncs by itself.");
+    : jellyfinResult(p) || (jellyfin.started ? "Connected" : "Connected");
   $("#jellyfinSync").textContent = p.running ? "Stop" : "Sync now";
   $("#jellyfinSync").disabled = jellyfinBusy;
   $("#jellyfinPlaces").textContent = jellyfin.places?.length
@@ -1683,11 +1690,18 @@ async function loadJellyfin() {
   const p = jellyfin.progress;
   if (p?.running) return void (jellyfinTimer = setTimeout(loadJellyfin, 700));
   if (!was) return;
-  if (p.got) await libraryScan(true);
+  if (p.got || p.sent) await refreshJellyfin(true);
   const result = jellyfinResult(p);
   if (result) tell("Jellyfin: " + result);
   if (jellyfinAgain) syncJellyfin();
 }
+// Looks for new songs on the server now and then. The ones known so far are shown at once.
+async function refreshJellyfin(draw) {
+  const { changed, count } = await api("/api/jellyfin/refresh", {}).catch((e) => (draw && tell(e.message), {}));
+  if ((changed || draw) && !dragging) await libraryScan(true);
+  return count;
+}
+setInterval(() => refreshJellyfin(), 10 * 60 * 1000);
 // Started by the page. Does nothing until the user has synced once.
 async function syncJellyfin() {
   jellyfinAgain = false;
@@ -1727,23 +1741,25 @@ $("#jellyfinSignIn").onsubmit = async (e) => {
   $("#jellyfinPassword").value = "";
   jellyfin = state;
   showJellyfin();
-  // The first sync has to be confirmed, so it is offered at once.
-  if (!state.started) startJellyfin();
+  const count = await refreshJellyfin(true);
+  if (count) tell(`${songCount(count)} on Jellyfin are in your library now.`);
 };
 $("#jellyfinOut").onclick = async () => {
   const state = await jellyfinCall("disconnect", {});
   if (state) jellyfin = state;
   showJellyfin();
+  if (state) await libraryScan(true);
 };
 async function saveJellyfin() {
   const body = { klasor: ayarlar().klasor, folder: $("#jellyfinFolder").value };
-  for (const id of ["Send", "Get", "Auto"]) body[id.toLowerCase()] = $("#jellyfin" + id).checked;
+  for (const id of ["Listen", "Send", "Get", "Auto"]) body[id.toLowerCase()] = $("#jellyfin" + id).checked;
   const state = await jellyfinCall("settings", body);
   if (state) jellyfin = state;
   showJellyfin();
   return !!state;
 }
 for (const id of ["Send", "Get", "Auto", "Folder"]) $("#jellyfin" + id).onchange = saveJellyfin;
+$("#jellyfinListen").onchange = async () => (await saveJellyfin()) && refreshJellyfin(true);
 $("#jellyfinSync").onclick = () => {
   if (jellyfin.progress?.running) return void api("/api/jellyfin/stop", {}).catch((e) => tell(e.message));
   startJellyfin();
@@ -1751,6 +1767,12 @@ $("#jellyfinSync").onclick = () => {
 async function startJellyfin() {
   // Getting songs works without the folder.
   const noFolder = jellyfin.send && !jellyfin.folder;
+  // Nothing to copy either way, so only the list of songs is read again.
+  if (!jellyfin.get && !(jellyfin.send && jellyfin.folder)) {
+    const count = await refreshJellyfin(true);
+    if (count != null) tell(`${songCount(count)} on Jellyfin. ${noFolder ? "Enter its music folder to send your songs." : ""}`.trim());
+    return;
+  }
   const klasor = ayarlar().klasor;
   $("#jellyfinInfo").textContent = "Comparing both sides…";
   const plan = await jellyfinCall("check", { klasor });
@@ -5159,14 +5181,16 @@ function skipBroken(src) {
   if (!t || audioEl.src !== src) return;
   misses++;
   const last = playWay > 0 && position === queue.length - 1 && !repeatMode;
-  if (last || misses >= queue.length) {
+  // A server that is away would fail for every song.
+  const away = t.stream && misses >= 3;
+  if (last || away || misses >= queue.length) {
     misses = 0;
     stopFade();
     audioEl.pause();
     playbackChanged();
-    return tell(`“${t.title}” cannot be played. Its file may be missing.`);
+    return tell(t.stream ? `“${t.title}” cannot be played. Jellyfin may not be reachable.` : `“${t.title}” cannot be played. Its file may be missing.`);
   }
-  tell(`Skipped “${t.title}”. Its file may be missing.`);
+  tell(`Skipped “${t.title}”. ${t.stream ? "Jellyfin did not send it" : "Its file may be missing"}.`);
   startTrack((position + playWay + queue.length) % queue.length, playWay);
 }
 // Also when a file disappears while it plays. A song that only waits is left alone.

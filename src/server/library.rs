@@ -38,7 +38,7 @@ fn covers_dir() -> Option<PathBuf> {
     Some(crate::tools::data_dir()?.join("covers"))
 }
 
-fn image_type(data: &[u8]) -> Option<&'static str> {
+pub(super) fn image_type(data: &[u8]) -> Option<&'static str> {
     if data.starts_with(&[0xff, 0xd8, 0xff]) {
         Some("image/jpeg")
     } else if data.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -625,6 +625,7 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
         static TIDY: std::sync::Once = std::sync::Once::new();
         TIDY.call_once(|| {
             arts.extend(tidy_covers());
+            arts.extend(jellyfin::arts());
             thumbs::tidy(&arts);
         });
     });
@@ -645,8 +646,18 @@ fn range(value: &str, len: u64) -> Option<(u64, u64)> {
     };
     (start <= end).then_some((start, end))
 }
-fn header(name: &str, value: &str) -> Header {
+pub(super) fn header(name: &str, value: &str) -> Header {
     Header::from_bytes(name.as_bytes(), value.as_bytes()).unwrap()
+}
+
+pub(super) fn mime(format: Format) -> &'static str {
+    match format {
+        Format::Mp3 => "audio/mpeg",
+        Format::M4a => "audio/mp4",
+        Format::Opus => "audio/ogg",
+        Format::Flac => "audio/flac",
+        _ => "audio/wav",
+    }
 }
 
 pub(super) fn sun(app: &Uygulama, req: Request, url: &str) {
@@ -661,7 +672,8 @@ pub(super) fn sun(app: &Uygulama, req: Request, url: &str) {
         .get(id)
         .map(|r| (r.path.clone(), r.format, r.tags.art_id.clone()))
     else {
-        return hata(req, 404, "Not found");
+        // Maybe a song on the Jellyfin server
+        return jellyfin::play(req, id, rest).unwrap_or_else(|req| hata(req, 404, "Not found"));
     };
     let ffmpeg = app
         .araclar
@@ -724,13 +736,7 @@ pub(super) fn sun(app: &Uygulama, req: Request, url: &str) {
             header("Accept-Ranges", "bytes"),
             header(
                 "Content-Type",
-                match fmt {
-                    Format::Mp3 => "audio/mpeg",
-                    Format::M4a => "audio/mp4",
-                    Format::Opus => "audio/ogg",
-                    Format::Flac => "audio/flac",
-                    _ => "audio/wav",
-                },
+                mime(fmt),
             ),
         ];
         let (code, size) = if let Some(r) = baslik(&req, "Range") {

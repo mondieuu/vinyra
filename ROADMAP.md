@@ -18,7 +18,7 @@ Vinyra should let you find a song, get the right recording with good details, an
 | First-launch setup and tools folder | New in 1.3.0 |
 | Portable exe as the only download | New in 1.3.0 |
 | Search for new music, order of services, playing a selection, hiding singles, large covers | New in 1.5.0 |
-| Jellyfin sync | New in 1.7.0. Tested with a stand-in server, not yet with every Jellyfin version. |
+| Jellyfin: listening and sync | New in 1.7.0. Tried with Jellyfin 12.4. |
 | Automatic app updates | Vinyra replaces its own exe after asking. New in 1.5.0, first used by the version after it. |
 
 ## Known limits

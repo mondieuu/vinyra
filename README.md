@@ -83,13 +83,13 @@ Changing the music folder in Settings does not move your songs. Vinyra asks what
 
 ## Jellyfin
 
-Vinyra can keep your music folder and your own [Jellyfin](https://jellyfin.org) server in step, in both directions.
+Vinyra plays the songs on your own [Jellyfin](https://jellyfin.org) server like your own, without downloading them, and can send your songs there.
 
-1. Open **Settings › Jellyfin** and sign in with the address of the server, your user name and your password.
-2. Enter the **music folder of Jellyfin** as this computer sees it, such as `\\server\music` or `Z:\Music`. Jellyfin cannot receive songs over its web address, so Vinyra copies them into this folder, sorted by artist and album. Getting songs works without it.
-3. Click **Sync now**. Vinyra first shows how many songs would be copied each way.
+Open **Settings › Jellyfin** and sign in with the address of the server, your user name and your password. The songs of the server then appear in your library. They need a connection to the server. New ones are looked for when Vinyra opens and every ten minutes.
 
-- After the first sync, Vinyra syncs when it opens and after every download. **Sync by itself** turns this off.
+**To send your songs to Jellyfin**, enter its **music folder** as this computer sees it, such as `\\server\music` or `Z:\Music`, and click **Sync now**. Jellyfin cannot receive songs over its web address, so Vinyra copies them into this folder, sorted by artist and album. **Download all songs from Jellyfin** copies the other way, for listening offline.
+
+- The first sync shows how many songs would be copied. After that, Vinyra syncs when it opens and after every download. **Sync by itself** turns this off.
 - A song is the same on both sides when title, artist, album and duration fit.
 - **Nothing is ever deleted.** A song you delete on one side stays on the other and does not come back. **Bring back deleted songs** in the sync window copies it again.
 - Songs in formats Vinyra does not play, such as OGG Vorbis or WMA, stay on the server.

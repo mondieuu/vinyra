@@ -2,7 +2,8 @@
 
 ## 1.7.0
 
-- **Jellyfin:** connect your own Jellyfin server in Settings. Vinyra sends your songs to it and downloads the songs that are only there. Before the first sync it shows how many songs would be copied each way. After that it syncs when Vinyra opens and after every download, which can be turned off.
+- **Jellyfin:** connect your own Jellyfin server in Settings. Its songs appear in your library with their albums and artists and play from the server, without downloading them. They can be searched, liked and added to playlists like your own.
+- **Sending:** Vinyra can also send your songs to the server, after every download too. Downloading all songs of the server is possible, but off at first. Before the first sync a window shows how many songs would be copied each way.
 - Songs are sent by copying them into Jellyfin's music folder, because Jellyfin cannot receive songs over its web address. This computer needs access to that folder, such as a shared folder.
 - Syncing never deletes anything. A song you delete on one side stays on the other and does not come back, unless you ask for it.
 

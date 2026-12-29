@@ -216,6 +216,7 @@ function ownFile(o) {
   if (ownFiles.of !== songs || ownFiles.count !== songs.size) {
     ownFiles = { of: songs, count: songs.size, byName: new Map() };
     for (const t of songs.values()) {
+      if (t.stream) continue;
       const key = songKeyOf(t);
       ownFiles.byName.set(key, [...(ownFiles.byName.get(key) || []), t]);
     }
@@ -1381,7 +1382,7 @@ async function watchSetup() {
     ayarlariKaydet();
     libraryScan().then((ok) => {
       restorePlaying(ok);
-      if (ok) syncJellyfin();
+      if (ok) refreshJellyfin().then(syncJellyfin);
     });
   }
   anketle();

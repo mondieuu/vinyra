@@ -584,9 +584,12 @@ setTimeout(async () => {
         action = url.slice(14);
       if (action) asked.push([action, body]);
       let answer = server;
-      if (action === "connect") Object.assign(server, { connected: true, url: body.url, user: body.user, server: "Home", send: true, get: true, auto: true, folder: "", places: ["/media/music"] });
+      if (action === "connect") Object.assign(server, { connected: true, url: body.url, user: body.user, server: "Home", listen: true, send: true, get: false, auto: true, folder: "", places: ["/media/music"] });
       if (action === "settings") Object.assign(server, body);
       if (action === "check") answer = { send: 2, get: 1, sendBytes: 9e6, getBytes: 2e9, skipped: 3, waiting: 0, unplayable: 0 };
+      if (action === "refresh") answer = { changed: true, count: 1 };
+      if (action === "songs")
+        answer = server.connected ? { moved: {}, rows: [{ id: "feedfeedfeedfeed", version: 0, date: "2026-01-02T03:04:05Z", format: "mp3", name: "Far", stream: true, tags: { baslik: "Far", sanatci: "Away", album: "Server Disc", sure: 100, kapak: true, art_id: "aa" } }] } : {};
       if (action === "sync") {
         answer = { started: true };
         server.progress = { running: false, sent: 2, got: 1, failed: 0 };
@@ -602,26 +605,35 @@ setTimeout(async () => {
     $("#jellyfinPassword").value = "secret";
     $("#jellyfinSignIn").dispatchEvent(new w.Event("submit", { cancelable: true }));
     await soon();
-    // The first sync is offered at once, also without the folder that sending needs.
-    assert.deepEqual(asked.map(([action]) => action), ["connect", "check"]);
-    assert.deepEqual(asked[0][1], { url: "nas:8096", user: "me", password: "secret" });
-    assert.match($("#confirm p").textContent, /downloaded from Jellyfin.*not sent until/);
-    click("#confirm [data-close]");
+    const copying = () => asked.splice(0).filter(([action]) => !["songs", "refresh"].includes(action));
+    assert.deepEqual(copying(), [["connect", { url: "nas:8096", user: "me", password: "secret" }]]);
+    // The songs of the server are in the library and play from there. They have no file to delete or show.
+    const far = "songs.get('feedfeedfeedfeed')";
+    assert.equal(w.eval(far + ".url"), "/medya/feedfeedfeedfeed?v=0");
+    assert.ok(w.eval(far + ".added > 0 && [...albums.values()].some((a) => a.name === 'Server Disc')"));
+    const farMenu = w.eval(`navigate("all"); menuForRow(visible.findIndex((t) => t.stream)).flat().map(([name]) => name)`);
+    assert.ok(farMenu.includes("Play") && farMenu.includes("Add to playlist"));
+    assert.ok(!farMenu.some((name) => /Delete|Explorer|another version/.test(name)));
+    w.eval('navigate("settings")');
     await soon();
-    asked.length = 0;
+    // Without the folder there is nothing to copy.
+    click("#jellyfinSync");
+    await soon();
+    assert.deepEqual(copying(), []);
     assert.equal($("#jellyfinPassword").value, "");
     assert.ok($("#jellyfinSignIn").hidden && !$("#jellyfinReady").hidden);
     assert.match($("#jellyfinPlaces").textContent, /\/media\/music/);
     $("#jellyfinFolder").value = "\\\\nas\\music";
     $("#jellyfinFolder").dispatchEvent(new w.Event("change"));
     await soon();
-    assert.equal(asked.pop()[1].folder, "\\\\nas\\music");
+    assert.equal(copying()[0][1].folder, "\\\\nas\\music");
     click("#jellyfinSync");
     await soon();
+    asked.length = 0;
     assert.match($("#confirm p").textContent, /2 songs \(9 MB\).*1 song \(2\.0 GB\)/);
     click("#confirm [data-yes]");
     await soon();
-    const synced = asked.pop();
+    const [synced] = copying();
     assert.equal(synced[0], "sync");
     assert.equal(synced[1].again, false);
     assert.match($("#jellyfinInfo").textContent, /2 songs sent · 1 song received/);
