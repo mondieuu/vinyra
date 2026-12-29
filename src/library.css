@@ -3144,6 +3144,27 @@ label.settingRow {
   height: 36px;
   font-size: 14px;
 }
+#jellyfin .settingRow {
+  margin-top: 12px;
+}
+#jellyfin .line {
+  flex: none;
+  gap: 8px;
+}
+#jellyfin input[type="password"] {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--dolgu);
+  color: var(--yazi);
+  font-family: inherit;
+}
+#jellyfin input[type="password"]:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 3px var(--vurgu-zemin);
+}
 #refresh {
   min-width: 68px;
 }

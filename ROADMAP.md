@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 28 December 2026
+Last updated: 29 December 2026
 
 Vinyra should let you find a song, get the right recording with good details, and play it offline from one library. The player must stay quick even when an online service is slow or down.
 
@@ -18,6 +18,7 @@ Vinyra should let you find a song, get the right recording with good details, an
 | First-launch setup and tools folder | New in 1.3.0 |
 | Portable exe as the only download | New in 1.3.0 |
 | Search for new music, order of services, playing a selection, hiding singles, large covers | New in 1.5.0 |
+| Jellyfin sync | New in 1.7.0. Tested with a stand-in server, not yet with every Jellyfin version. |
 | Automatic app updates | Vinyra replaces its own exe after asking. New in 1.5.0, first used by the version after it. |
 
 ## Known limits

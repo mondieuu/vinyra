@@ -575,6 +575,55 @@ setTimeout(async () => {
     assert.equal($("#tablo .albumCell").textContent, "Disc");
     w.eval("navigate('downloads'); clearList()");
     w.fetch = plainFetch;
+    // Jellyfin: sign in, see what would be copied, sync, and read the library again.
+    const asked = [];
+    const server = { connected: false, progress: { running: false } };
+    w.fetch = async (url, opt) => {
+      if (!url.startsWith("/api/jellyfin")) return plainFetch(url, opt);
+      const body = JSON.parse(opt?.body || "{}"),
+        action = url.slice(14);
+      if (action) asked.push([action, body]);
+      let answer = server;
+      if (action === "connect") Object.assign(server, { connected: true, url: body.url, user: body.user, server: "Home", send: true, get: true, auto: true, folder: "", places: ["/media/music"] });
+      if (action === "settings") Object.assign(server, body);
+      if (action === "check") answer = { send: 2, get: 1, sendBytes: 9e6, getBytes: 2e9, skipped: 3, waiting: 0, unplayable: 0 };
+      if (action === "sync") {
+        answer = { started: true };
+        server.progress = { running: false, sent: 2, got: 1, failed: 0 };
+      }
+      return { ok: true, json: async () => structuredClone(answer) };
+    };
+    const soon = () => new Promise((r) => setTimeout(r, 60));
+    w.eval('navigate("settings")');
+    await soon();
+    assert.ok(!$("#jellyfinSignIn").hidden && $("#jellyfinReady").hidden);
+    $("#jellyfinUrl").value = "nas:8096";
+    $("#jellyfinUser").value = "me";
+    $("#jellyfinPassword").value = "secret";
+    $("#jellyfinSignIn").dispatchEvent(new w.Event("submit", { cancelable: true }));
+    await soon();
+    assert.deepEqual(asked.pop(), ["connect", { url: "nas:8096", user: "me", password: "secret" }]);
+    assert.equal($("#jellyfinPassword").value, "");
+    assert.ok($("#jellyfinSignIn").hidden && !$("#jellyfinReady").hidden);
+    assert.match($("#jellyfinPlaces").textContent, /\/media\/music/);
+    // Sending needs the folder first.
+    click("#jellyfinSync");
+    await soon();
+    assert.equal(asked.length, 0);
+    $("#jellyfinFolder").value = "\\\\nas\\music";
+    $("#jellyfinFolder").dispatchEvent(new w.Event("change"));
+    await soon();
+    assert.equal(asked.pop()[1].folder, "\\\\nas\\music");
+    click("#jellyfinSync");
+    await soon();
+    assert.match($("#confirm p").textContent, /2 songs \(9 MB\).*1 song \(2\.0 GB\)/);
+    click("#confirm [data-yes]");
+    await soon();
+    const synced = asked.pop();
+    assert.equal(synced[0], "sync");
+    assert.equal(synced[1].again, false);
+    assert.match($("#jellyfinInfo").textContent, /2 songs sent · 1 song received/);
+    w.fetch = plainFetch;
     // Without the tools the window cannot be closed, not even when the download failed.
     w.eval("window.answers = []; toolInfo = { ytdlp: '', ffmpeg: false }; toolsReady().then((ready) => answers.push(ready))");
     await new Promise((r) => setTimeout(r, 60));

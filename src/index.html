@@ -1106,6 +1106,7 @@ function finishJob(job) {
     noteNewAlbums(job);
     // Artists and albums are links once they are in the library.
     drawDownloads();
+    syncJellyfin();
   });
 }
 // Finished songs also join while others are still downloading, a few seconds apart so
@@ -1378,7 +1379,10 @@ async function watchSetup() {
   // On the first launch the folder is chosen before it is read.
   if (!first) {
     ayarlariKaydet();
-    libraryScan().then(restorePlaying);
+    libraryScan().then((ok) => {
+      restorePlaying(ok);
+      if (ok) syncJellyfin();
+    });
   }
   anketle();
   try {

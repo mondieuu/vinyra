@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use tiny_http::{Header, Method, Request, Response, Server};
 
 mod index;
+mod jellyfin;
 mod library;
 mod playing;
 mod store;
@@ -563,6 +564,7 @@ fn isle(app: &Uygulama, mut istek: Request) {
             }
             Err(e) => hata(istek, 400, &e),
         },
+        (_, p) if p.starts_with("/api/jellyfin") => jellyfin::handle(app, istek, p[13..].trim_start_matches('/')),
         (true, "/api/scan") => library::scan_progress(istek),
         (true, "/api/library") => store::send(istek),
         (false, "/api/library") => store::keep(istek),

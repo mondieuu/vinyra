@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.0
+
+- **Jellyfin:** connect your own Jellyfin server in Settings. Vinyra sends your songs to it and downloads the songs that are only there. Before the first sync it shows how many songs would be copied each way. After that it syncs when Vinyra opens and after every download, which can be turned off.
+- Songs are sent by copying them into Jellyfin's music folder, because Jellyfin cannot receive songs over its web address. This computer needs access to that folder, such as a shared folder.
+- Syncing never deletes anything. A song you delete on one side stays on the other and does not come back, unless you ask for it.
+
 ## 1.6.0
 
 - **Links of single YouTube videos** can be pasted into the download box again, for music that is only an ordinary video. The picture of the video becomes the cover.

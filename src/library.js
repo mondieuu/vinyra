@@ -94,6 +94,22 @@ document.body.insertAdjacentHTML(
   <div class="settingRow folderRow"><input id="folderPath" type="text" spellcheck="false" aria-label="Music folder"><button type="button" id="browseFolder">Choose folder</button></div>
   <p>Your library is read from this folder and downloads are saved in it. Changing it does not move your songs. Vinyra asks what to do with its own tools folder.</p>
  </section>
+ <section class="settingGroup" id="jellyfin"><h2>Jellyfin</h2>
+  <form id="jellyfinSignIn">
+   <p>Keep your songs on your own Jellyfin server too, and get the songs that are only there. Your password is used once to sign in and is not saved.</p>
+   <div class="settingRow folderRow"><input type="text" id="jellyfinUrl" spellcheck="false" required placeholder="http://192.168.1.10:8096" aria-label="Address of the Jellyfin server"></div>
+   <div class="settingRow folderRow"><input type="text" id="jellyfinUser" spellcheck="false" required autocomplete="off" placeholder="User name" aria-label="Jellyfin user name"><input type="password" id="jellyfinPassword" autocomplete="off" placeholder="Password" aria-label="Jellyfin password"><button>Connect</button></div>
+  </form>
+  <div id="jellyfinReady" hidden>
+   <div class="settingRow"><span><span id="jellyfinName"></span><small id="jellyfinInfo" aria-live="polite"></small></span><span class="line"><button type="button" id="jellyfinSync">Sync now</button><button type="button" id="jellyfinOut">Sign out</button></span></div>
+   <label class="settingRow"><span>Send my songs to Jellyfin<small>Copies them into the folder below, sorted by artist and album.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinSend"></label>
+   <div class="settingRow folderRow"><input type="text" id="jellyfinFolder" spellcheck="false" placeholder="\\\\server\\music" aria-label="Music folder of Jellyfin"></div>
+   <p id="jellyfinPlaces"></p>
+   <label class="settingRow"><span>Get songs from Jellyfin<small>Downloads the songs that are only there into your music folder.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinGet"></label>
+   <label class="settingRow"><span>Sync by itself<small>When Vinyra opens and after every download. Starts after your first sync.</small></span><input type="checkbox" class="anahtar" role="switch" id="jellyfinAuto"></label>
+   <p>Nothing is ever deleted. A song you delete on one side stays on the other and does not come back.</p>
+  </div>
+ </section>
  <section class="settingGroup"><h2>Downloads</h2>
   <div class="settingRow sourceRow"><span>Order of services<small id="sourceInfo"></small></span><button type="button" id="sourceReset">Use the automatic order</button></div>
   <ol id="sourceOrder"></ol>
@@ -1514,6 +1530,7 @@ function renderSettings() {
   const field = $("#folderPath");
   if (document.activeElement !== field) field.value = $("#klasor").value;
   showSources();
+  loadJellyfin();
   $("#motionEnabled").checked = prefs.motion !== false;
   $("#browseFolder").hidden = !window.ipc;
   $("#settingsInfo").textContent = scanned
@@ -1619,6 +1636,146 @@ $("#motionEnabled").onchange = (e) => {
   prefs.motion = e.target.checked;
   document.documentElement.classList.toggle("motionOff", !prefs.motion);
   save();
+};
+// ---------- Jellyfin ----------
+let jellyfin = {},
+  jellyfinTimer = null,
+  // Songs that finished downloading while a sync was running need another one.
+  jellyfinAgain = false,
+  jellyfinBusy = false;
+const sizeText = (bytes) =>
+  bytes >= 1e9 ? (bytes / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(bytes / 1e6)) + " MB";
+function jellyfinResult({ sent, got, failed, error }) {
+  const parts = [sent && songCount(sent) + " sent", got && songCount(got) + " received", failed && songCount(failed) + " failed"];
+  return [parts.filter(Boolean).join(" · "), error].filter(Boolean).join(". ");
+}
+function showJellyfin() {
+  const { connected, progress: p = {} } = jellyfin;
+  $("#jellyfinSignIn").hidden = !!connected;
+  $("#jellyfinReady").hidden = !connected;
+  for (const [id, value] of [["Url", jellyfin.url], ["User", jellyfin.user], ["Folder", jellyfin.folder]]) {
+    const field = $("#jellyfin" + id);
+    // Not over an address that is just being typed.
+    if (document.activeElement !== field && (connected || !field.value)) field.value = value || "";
+  }
+  for (const id of ["Send", "Get", "Auto"]) $("#jellyfin" + id).checked = !!jellyfin[id.toLowerCase()];
+  $("#jellyfinName").textContent = `${jellyfin.server} · ${jellyfin.user}`;
+  const steps = { comparing: "Comparing both sides…", scanning: "Asking Jellyfin to scan…", sending: "Sending", getting: "Getting" };
+  $("#jellyfinInfo").textContent = p.running
+    ? p.total && p.song && p.stage !== "scanning" ? `${steps[p.stage]} ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.song}` : steps[p.stage] || ""
+    : jellyfinResult(p) || (jellyfin.started ? "Connected" : "Connected. Press Sync now to see what would be copied.");
+  $("#jellyfinSync").textContent = p.running ? "Stop" : "Sync now";
+  $("#jellyfinSync").disabled = jellyfinBusy;
+  $("#jellyfinPlaces").textContent = jellyfin.places?.length
+    ? `This is the music folder of Jellyfin as this computer sees it, usually a shared folder. On the server it is ${jellyfin.places.join(" or ")}.`
+    : "This is the music folder of Jellyfin as this computer sees it, usually a shared folder.";
+}
+async function loadJellyfin() {
+  clearTimeout(jellyfinTimer);
+  const was = jellyfin.progress?.running;
+  try {
+    jellyfin = await api("/api/jellyfin");
+  } catch {
+    if (was) jellyfinTimer = setTimeout(loadJellyfin, 3000);
+    return;
+  }
+  showJellyfin();
+  const p = jellyfin.progress;
+  if (p?.running) return void (jellyfinTimer = setTimeout(loadJellyfin, 700));
+  if (!was) return;
+  if (p.got) await libraryScan(true);
+  const result = jellyfinResult(p);
+  if (result) tell("Jellyfin: " + result);
+  if (jellyfinAgain) syncJellyfin();
+}
+// Started by the page. Does nothing until the user has synced once.
+async function syncJellyfin() {
+  jellyfinAgain = false;
+  try {
+    const { started, busy } = await api("/api/jellyfin/sync", { klasor: ayarlar().klasor, auto: true });
+    if (busy) jellyfinAgain = true;
+    if (started) watchJellyfin();
+  } catch {
+    // Songs are downloading again, and the sync comes after them.
+  }
+}
+function watchJellyfin() {
+  jellyfin.progress = { running: true, stage: "comparing" };
+  showJellyfin();
+  loadJellyfin();
+}
+async function jellyfinCall(action, body) {
+  if (jellyfinBusy) return;
+  jellyfinBusy = true;
+  showJellyfin();
+  try {
+    return await api("/api/jellyfin/" + action, body);
+  } catch (e) {
+    tell(e.message);
+  } finally {
+    jellyfinBusy = false;
+    showJellyfin();
+  }
+}
+$("#jellyfinSignIn").onsubmit = async (e) => {
+  e.preventDefault();
+  const [url, user, password] = ["Url", "User", "Password"].map((id) => $("#jellyfin" + id).value);
+  // What was typed stays when it does not work.
+  Object.assign(jellyfin, { url, user });
+  const state = await jellyfinCall("connect", { url, user, password });
+  if (!state) return;
+  $("#jellyfinPassword").value = "";
+  jellyfin = state;
+  showJellyfin();
+};
+$("#jellyfinOut").onclick = async () => {
+  const state = await jellyfinCall("disconnect", {});
+  if (state) jellyfin = state;
+  showJellyfin();
+};
+async function saveJellyfin() {
+  const body = { klasor: ayarlar().klasor, folder: $("#jellyfinFolder").value };
+  for (const id of ["Send", "Get", "Auto"]) body[id.toLowerCase()] = $("#jellyfin" + id).checked;
+  const state = await jellyfinCall("settings", body);
+  if (state) jellyfin = state;
+  showJellyfin();
+  return !!state;
+}
+for (const id of ["Send", "Get", "Auto", "Folder"]) $("#jellyfin" + id).onchange = saveJellyfin;
+$("#jellyfinSync").onclick = async () => {
+  if (jellyfin.progress?.running) return void api("/api/jellyfin/stop", {}).catch((e) => tell(e.message));
+  if (jellyfin.send && !jellyfin.folder) {
+    $("#jellyfinFolder").focus();
+    return tell("Enter the music folder of Jellyfin first, or turn off sending.");
+  }
+  const klasor = ayarlar().klasor;
+  $("#jellyfinInfo").textContent = "Comparing both sides…";
+  const plan = await jellyfinCall("check", { klasor });
+  if (!plan) return;
+  const { send, get, skipped, waiting, unplayable } = plan;
+  let again = false;
+  if (send || get || skipped) {
+    const text = [
+      send && `${songCount(send)} (${sizeText(plan.sendBytes)}) will be sent to Jellyfin.`,
+      get && `${songCount(get)} (${sizeText(plan.getBytes)}) will be downloaded from Jellyfin.`,
+      !send && !get && "There is nothing new on either side.",
+      waiting && `${songCount(waiting)} sent before will appear after Jellyfin has scanned its library.`,
+      unplayable && `${songCount(unplayable)} on Jellyfin cannot be played by Vinyra and will stay there.`,
+      "Nothing will be deleted.",
+    ];
+    const asked = askFirst(
+      "Sync with Jellyfin?", text.filter(Boolean).join(" "), "Sync",
+      skipped && ["Bring back deleted songs", `${songCount(skipped)} deleted on one side will be copied again.`],
+    );
+    // Nothing gets lost here.
+    $("#confirm [data-yes]").className = "ana";
+    const answer = await asked;
+    if (!answer) return;
+    again = answer.option;
+  }
+  const answer = await jellyfinCall("sync", { klasor, again });
+  if (answer?.started) watchJellyfin();
+  if (!send && !get && !again) tell(waiting ? "Jellyfin has not scanned the sent songs yet." : "Both sides have the same songs.");
 };
 window.taskbarAction = (action) => {
   if (["like", "prev", "play", "next"].includes(action))

@@ -81,6 +81,21 @@ Changing the music folder in Settings does not move your songs. Vinyra asks what
 | F5 | Refresh the page |
 | Ctrl+Q | Quit |
 
+## Jellyfin
+
+Vinyra can keep your music folder and your own [Jellyfin](https://jellyfin.org) server in step, in both directions.
+
+1. Open **Settings › Jellyfin** and sign in with the address of the server, your user name and your password.
+2. Enter the **music folder of Jellyfin** as this computer sees it, such as `\\server\music` or `Z:\Music`. Jellyfin cannot receive songs over its web address, so Vinyra copies them into this folder, sorted by artist and album. Without a shared folder, turn off **Send my songs to Jellyfin**. Getting songs works without it.
+3. Click **Sync now**. Vinyra first shows how many songs would be copied each way.
+
+- After the first sync, Vinyra syncs when it opens and after every download. **Sync by itself** turns this off.
+- A song is the same on both sides when title, artist, album and duration fit.
+- **Nothing is ever deleted.** A song you delete on one side stays on the other and does not come back. **Bring back deleted songs** in the sync window copies it again.
+- Songs in formats Vinyra does not play, such as OGG Vorbis or WMA, stay on the server.
+- Only an administrator of the server can start its library scan. For other users, sent songs appear after the next scan of the server.
+- The password is not saved. The sign-in is encrypted for your Windows user, so on another computer you sign in again. Use an `https://` address when the server is not in your own network.
+
 ## Song lists and command line
 
 A list has one song or link per line, with an optional format at the end:

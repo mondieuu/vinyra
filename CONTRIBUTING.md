@@ -62,7 +62,7 @@ Use 1.3.**1** for fixes, 1.**4**.0 for new features and **2**.0.0 for changes th
 | `src/library.js`, `src/library.css` | Library, player and design |
 | `src/desktop.rs`, `src/desktop/` | App window, its position and the taskbar buttons |
 | `src/server.rs` | Local server the page talks to, and running downloads |
-| `src/server/` | Library scan, tag cache, library file and backups, covers, last played song |
+| `src/server/` | Library scan, tag cache, library file and backups, covers, last played song, Jellyfin |
 | `src/downloader.rs` | Links, lists, downloads, tags and file checks |
 | `src/matcher.rs` | Choosing the right recording |
 | `src/tools.rs` | Downloading and updating yt-dlp and FFmpeg |

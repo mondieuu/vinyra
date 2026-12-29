@@ -169,7 +169,7 @@ fn folder_art(path: &Path) -> Option<PathBuf> {
     })
 }
 
-fn metadata(path: &Path) -> Option<downloader::Dogrulama> {
+pub(super) fn metadata(path: &Path) -> Option<downloader::Dogrulama> {
     let file = lofty::read_from_path(path).ok()?;
     let sure = file.properties().duration().as_secs_f64();
     if sure <= 0.0 {
@@ -477,6 +477,53 @@ pub(super) fn scan_progress(req: Request) {
     super::json(req, &json!({ "done": done, "total": total }));
 }
 
+/// Every song file in a folder and the folders in it. Links to other places are not followed.
+pub(super) fn music_files(root: &Path) -> Vec<(PathBuf, Format, Option<std::fs::Metadata>)> {
+    // Vinyra's own files, with no songs in them.
+    let own = crate::tools::data_dir().and_then(|dir| std::fs::canonicalize(dir).ok());
+    let mut dirs = vec![root.to_path_buf()];
+    let mut files = vec![];
+    while let Some(dir) = dirs.pop() {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            if kind.is_dir() {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    if entry
+                        .metadata()
+                        .map_or(true, |m| m.file_attributes() & 0x400 != 0)
+                    {
+                        continue;
+                    }
+                }
+                if own.as_ref() != Some(&path) {
+                    dirs.push(path);
+                }
+                continue;
+            }
+            if !kind.is_file() {
+                continue;
+            }
+            let Some(fmt) = Format::HEPSI.into_iter().find(|f| {
+                path.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case(f.ext()))
+            }) else {
+                continue;
+            };
+            let info = entry.metadata().ok();
+            files.push((path, fmt, info));
+        }
+    }
+    files
+}
+
 pub(super) fn tara(app: &Uygulama, mut req: Request) {
     let Ok(body) = govde_oku::<KlasorIstek>(&mut req) else {
         return hata(req, 400, "A folder is required");
@@ -497,57 +544,19 @@ pub(super) fn tara(app: &Uygulama, mut req: Request) {
             return hata(req, 404, "Music folder not found");
         };
         SCAN[1].store(0, Ordering::Relaxed);
-        // Vinyra's own files, with no songs in them.
-        let own = crate::tools::data_dir().and_then(|dir| std::fs::canonicalize(dir).ok());
-        let mut dirs = vec![root.clone()];
         let mut files = vec![];
-        while let Some(dir) = dirs.pop() {
-            let Ok(entries) = std::fs::read_dir(dir) else {
+        for (path, fmt, info) in music_files(&root) {
+            let modified = info.as_ref().and_then(|m| m.modified().ok());
+            let size = info.as_ref().map_or(0, |m| m.len());
+            let added = info.and_then(|m| m.created().ok()).or(modified);
+            let id = song_id(&path);
+            if unfinished.is_some_and(|start| added.max(modified) >= Some(start))
+                // Finished in this download, or not changed since it was read.
+                && !index.lock().unwrap().get(&id).is_some_and(|r| r.modified.is_none() || r.modified == modified)
+            {
                 continue;
-            };
-            for entry in entries.flatten() {
-                let Ok(kind) = entry.file_type() else {
-                    continue;
-                };
-                let path = entry.path();
-                if kind.is_dir() {
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::fs::MetadataExt;
-                        if entry
-                            .metadata()
-                            .map_or(true, |m| m.file_attributes() & 0x400 != 0)
-                        {
-                            continue;
-                        }
-                    }
-                    if own.as_ref() != Some(&path) {
-                        dirs.push(path);
-                    }
-                    continue;
-                }
-                if !kind.is_file() {
-                    continue;
-                }
-                let Some(fmt) = Format::HEPSI.into_iter().find(|f| {
-                    path.extension()
-                        .is_some_and(|x| x.eq_ignore_ascii_case(f.ext()))
-                }) else {
-                    continue;
-                };
-                let info = entry.metadata().ok();
-                let modified = info.as_ref().and_then(|m| m.modified().ok());
-                let size = info.as_ref().map_or(0, |m| m.len());
-                let added = info.and_then(|m| m.created().ok()).or(modified);
-                let id = song_id(&path);
-                if unfinished.is_some_and(|start| added.max(modified) >= Some(start))
-                    // Finished in this download, or not changed since it was read.
-                    && !index.lock().unwrap().get(&id).is_some_and(|r| r.modified.is_none() || r.modified == modified)
-                {
-                    continue;
-                }
-                files.push((id, path, fmt, modified, added, size));
             }
+            files.push((id, path, fmt, modified, added, size));
         }
         let places: Vec<_> = files.iter().map(|(id, path, _, modified, _, size)| (id.clone(), path.clone(), *modified, *size)).collect();
         index::follow(&index, &places);

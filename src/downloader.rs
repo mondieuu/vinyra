@@ -1373,7 +1373,7 @@ fn direct_search(source: Source, query: &str) -> Option<serde_json::Value> {
 }
 
 /// JSON with every non-ASCII character escaped, safe for any Windows code page.
-fn ascii_json(value: &serde_json::Value) -> String {
+pub fn ascii_json(value: &serde_json::Value) -> String {
     let mut out = String::new();
     for unit in value.to_string().encode_utf16() {
         match u8::try_from(unit) {
