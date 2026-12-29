@@ -1663,7 +1663,7 @@ function showJellyfin() {
   const steps = { comparing: "Comparing both sides…", scanning: "Asking Jellyfin to scan…", sending: "Sending", getting: "Getting" };
   $("#jellyfinInfo").textContent = p.running
     ? p.total && p.song && p.stage !== "scanning" ? `${steps[p.stage]} ${Math.min(p.done + 1, p.total)} of ${p.total}: ${p.song}` : steps[p.stage] || ""
-    : jellyfinResult(p) || (jellyfin.started ? "Connected" : "Connected. Press Sync now to see what would be copied.");
+    : jellyfinResult(p) || (jellyfin.started ? "Connected" : "Connected. Press Sync now to start. After that it syncs by itself.");
   $("#jellyfinSync").textContent = p.running ? "Stop" : "Sync now";
   $("#jellyfinSync").disabled = jellyfinBusy;
   $("#jellyfinPlaces").textContent = jellyfin.places?.length
@@ -1727,6 +1727,8 @@ $("#jellyfinSignIn").onsubmit = async (e) => {
   $("#jellyfinPassword").value = "";
   jellyfin = state;
   showJellyfin();
+  // The first sync has to be confirmed, so it is offered at once.
+  if (!state.started) startJellyfin();
 };
 $("#jellyfinOut").onclick = async () => {
   const state = await jellyfinCall("disconnect", {});
@@ -1742,12 +1744,13 @@ async function saveJellyfin() {
   return !!state;
 }
 for (const id of ["Send", "Get", "Auto", "Folder"]) $("#jellyfin" + id).onchange = saveJellyfin;
-$("#jellyfinSync").onclick = async () => {
+$("#jellyfinSync").onclick = () => {
   if (jellyfin.progress?.running) return void api("/api/jellyfin/stop", {}).catch((e) => tell(e.message));
-  if (jellyfin.send && !jellyfin.folder) {
-    $("#jellyfinFolder").focus();
-    return tell("Enter the music folder of Jellyfin first, or turn off sending.");
-  }
+  startJellyfin();
+};
+async function startJellyfin() {
+  // Getting songs works without the folder.
+  const noFolder = jellyfin.send && !jellyfin.folder;
   const klasor = ayarlar().klasor;
   $("#jellyfinInfo").textContent = "Comparing both sides…";
   const plan = await jellyfinCall("check", { klasor });
@@ -1759,6 +1762,7 @@ $("#jellyfinSync").onclick = async () => {
       send && `${songCount(send)} (${sizeText(plan.sendBytes)}) will be sent to Jellyfin.`,
       get && `${songCount(get)} (${sizeText(plan.getBytes)}) will be downloaded from Jellyfin.`,
       !send && !get && "There is nothing new on either side.",
+      noFolder && "Your songs are not sent until you enter the music folder of Jellyfin.",
       waiting && `${songCount(waiting)} sent before will appear after Jellyfin has scanned its library.`,
       unplayable && `${songCount(unplayable)} on Jellyfin cannot be played by Vinyra and will stay there.`,
       "Nothing will be deleted.",
@@ -1775,8 +1779,8 @@ $("#jellyfinSync").onclick = async () => {
   }
   const answer = await jellyfinCall("sync", { klasor, again });
   if (answer?.started) watchJellyfin();
-  if (!send && !get && !again) tell(waiting ? "Jellyfin has not scanned the sent songs yet." : "Both sides have the same songs.");
-};
+  if (!send && !get && !again) tell(waiting ? "Jellyfin has not scanned the sent songs yet." : noFolder ? "Nothing new on Jellyfin. Enter its music folder to send your songs." : "Both sides have the same songs.");
+}
 window.taskbarAction = (action) => {
   if (["like", "prev", "play", "next"].includes(action))
     $("#" + action).click();

@@ -86,7 +86,7 @@ Changing the music folder in Settings does not move your songs. Vinyra asks what
 Vinyra can keep your music folder and your own [Jellyfin](https://jellyfin.org) server in step, in both directions.
 
 1. Open **Settings › Jellyfin** and sign in with the address of the server, your user name and your password.
-2. Enter the **music folder of Jellyfin** as this computer sees it, such as `\\server\music` or `Z:\Music`. Jellyfin cannot receive songs over its web address, so Vinyra copies them into this folder, sorted by artist and album. Without a shared folder, turn off **Send my songs to Jellyfin**. Getting songs works without it.
+2. Enter the **music folder of Jellyfin** as this computer sees it, such as `\\server\music` or `Z:\Music`. Jellyfin cannot receive songs over its web address, so Vinyra copies them into this folder, sorted by artist and album. Getting songs works without it.
 3. Click **Sync now**. Vinyra first shows how many songs would be copied each way.
 
 - After the first sync, Vinyra syncs when it opens and after every download. **Sync by itself** turns this off.

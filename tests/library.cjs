@@ -602,14 +602,16 @@ setTimeout(async () => {
     $("#jellyfinPassword").value = "secret";
     $("#jellyfinSignIn").dispatchEvent(new w.Event("submit", { cancelable: true }));
     await soon();
-    assert.deepEqual(asked.pop(), ["connect", { url: "nas:8096", user: "me", password: "secret" }]);
+    // The first sync is offered at once, also without the folder that sending needs.
+    assert.deepEqual(asked.map(([action]) => action), ["connect", "check"]);
+    assert.deepEqual(asked[0][1], { url: "nas:8096", user: "me", password: "secret" });
+    assert.match($("#confirm p").textContent, /downloaded from Jellyfin.*not sent until/);
+    click("#confirm [data-close]");
+    await soon();
+    asked.length = 0;
     assert.equal($("#jellyfinPassword").value, "");
     assert.ok($("#jellyfinSignIn").hidden && !$("#jellyfinReady").hidden);
     assert.match($("#jellyfinPlaces").textContent, /\/media\/music/);
-    // Sending needs the folder first.
-    click("#jellyfinSync");
-    await soon();
-    assert.equal(asked.length, 0);
     $("#jellyfinFolder").value = "\\\\nas\\music";
     $("#jellyfinFolder").dispatchEvent(new w.Event("change"));
     await soon();
